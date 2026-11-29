@@ -80,13 +80,21 @@ test('render: the failure is surfaced, not swallowed', () => {
 
 /* -------------------------------------------------------------- audio in review */
 
-test('handwriting: the question list can be heard, but only in Chinese', () => {
+test('handwriting: the speaker reads the English answer', () => {
+  // This is a dictation exercise: hearing the item IS the exercise, not a leak —
+  // the user still has to spell it and write it by hand. Reading the Chinese
+  // aloud would be useless here, which is what an earlier version did.
   const fn = jsFn(APP, 'renderDictateHand');
-  assert.ok(/speak\(q\.prompt\)/.test(fn),
-    'the Chinese prompt is the only safe thing to read aloud here');
-  // Reading the answer would hand over the spelling, exactly like printing the
-  // owning word did.
-  assert.ok(!/speak\(q\.answer\)/.test(fn), 'reading the answer would leak it');
+  assert.ok(/speak\(q\.answer\)/.test(fn), 'the speaker must read the English answer');
+  assert.ok(!/speak\(q\.prompt\)/.test(fn), 'reading the Chinese aloud serves no purpose');
+});
+
+test('handwriting: no letters are printed next to the speaker', () => {
+  // Audio is fine; showing the spelling is not. The owning word and the phonetic
+  // transcription would both hand over letters the user is meant to recall.
+  const fn = jsFn(APP, 'renderDictateHand');
+  assert.ok(!/q\.owner/.test(fn), 'the owning word is part of the answer');
+  assert.ok(!/q\.phonetic/.test(fn), 'the phonetic spelling is a letter-by-letter hint');
 });
 
 test('handwriting: the review screen reads the answer, which is already shown', () => {

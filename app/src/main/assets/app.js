@@ -1999,21 +1999,23 @@
     }
     screen.appendChild(el('div', { class: 'card pad' }, [
       el('div', { style: 'font-weight:650', text: '本页共 ' + s.questions.length + ' 题' }),
-      el('div', { class: 'muted small', text: '按顺序写在纸上，拍一张整页照片上传。' })
+      el('div', { class: 'muted small', text: '按顺序写在纸上，拍一张整页照片上传。点喇叭听英文发音。' })
     ]));
     var list = el('div', { class: 'card pad', style: 'margin-top:12px' });
     s.questions.forEach(function (q, i) {
-      // No owning word, no phonetic, and no English audio on this screen: for a
-      // phrase the owner ("support") is a literal part of the answer
-      // ("provide support"), and reading the answer aloud would do the same
-      // damage. What can be heard here is the Chinese prompt only.
+      // The speaker reads the ENGLISH answer: this is a dictation exercise, so
+      // hearing the item is the point, not a leak — the user still has to spell
+      // it and write it by hand. The Chinese stays as the cue for which word is
+      // meant (one meaning often maps to several English words).
+      // What must never appear is the owning word or the phonetic spelling:
+      // those give away letters.
       list.appendChild(el('div', { class: 'checkline' }, [
         el('div', { class: 'body' }, [
           el('div', { class: 'small', text: (i + 1) + '. ' + (q.prompt || '（无中文提示）') })
         ]),
-        q.prompt ? el('button', {
-          class: 'speak sm', onclick: function () { speak(q.prompt); }
-        }, [svgIcon('speak')]) : null
+        el('button', {
+          class: 'speak sm', onclick: function () { speak(q.answer); }
+        }, [svgIcon('speak')])
       ]));
     });
     screen.appendChild(list);

@@ -1,10 +1,10 @@
 {
-  "versionCode": 17,
-  "versionName": "0.9.16-pre",
+  "versionCode": 18,
+  "versionName": "0.9.17-pre",
   "stage": "pre-release",
-  "notes": "修复白屏崩溃（学习页缺边界检查，渲染异常会清空页面）；手写页与批改结果页新增读音按钮。",
+  "notes": "手写听写页的喇叭改为读英文发音（之前误读中文）；题目下方仍不显示所属单词与音标。",
   "deviceTested": {
     "date": "2026-11-28",
-    "result": "崩溃场景已用脚本复现并验证修复；读音按钮真机未复测"
+    "result": "逻辑经单测覆盖；读音效果真机未复测"
   }
 }
