@@ -1,10 +1,10 @@
 {
-  "versionCode": 18,
-  "versionName": "0.9.17-pre",
+  "versionCode": 19,
+  "versionName": "0.9.18-pre",
   "stage": "pre-release",
-  "notes": "手写听写页的喇叭改为读英文发音（之前误读中文）；题目下方仍不显示所属单词与音标。",
+  "notes": "重写提示词模板的选词标准：明确排除 research 这类高频熟词，按听力/阅读/写作翻译三方向选「考生写不出」的六级中档词。",
   "deviceTested": {
     "date": "2026-11-28",
-    "result": "逻辑经单测覆盖；读音效果真机未复测"
+    "result": "模板内容经 10 例测试锁定；实际选词效果需你用真实 AI 跑一次确认"
   }
 }

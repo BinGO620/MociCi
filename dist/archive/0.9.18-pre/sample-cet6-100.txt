@@ -1,0 +1,401 @@
+```text
+advocate /ˈædvəkeɪt/ v. 提倡；拥护 n. 拥护者
+- advocate for sth 提倡某事
+- an advocate of sth 某事的拥护者
+
+allocate /ˈæləkeɪt/ v. 分配；拨给
+- allocate resources to sth 向某事分配资源
+- allocate funds 拨款
+
+anticipate /ænˈtɪsɪpeɪt/ v. 预期；预料
+- anticipate sth 预期某事
+- anticipate doing sth 预料做某事
+
+ambiguous /æmˈbɪɡjuəs/ adj. 模棱两可的；含糊的
+- ambiguous answer 含糊的回答
+- be ambiguous about sth 对某事含糊其辞
+
+arbitrary /ˈɑːbɪtrəri/ adj. 任意的；专断的
+- arbitrary decision 武断的决定
+- arbitrary power 专断权力
+
+articulate /ɑːˈtɪkjuleɪt/ v. 清楚表达 adj. 善于表达的
+- articulate one's views 清楚表达观点
+- an articulate speaker 口齿清楚的演讲者
+
+assess /əˈses/ v. 评估；评价
+- assess the impact 评估影响
+- assess sb's performance 评价某人表现
+
+attribute /əˈtrɪbjuːt/ v. 归因于 n. 属性；特征
+- attribute sth to sth 把某事归因于某事
+- a key attribute 关键特征
+
+authentic /ɔːˈθentɪk/ adj. 真实的；正宗的
+- authentic material 真实材料
+- authentic food 正宗食物
+
+compensate /ˈkɒmpenseɪt/ v. 补偿；弥补
+- compensate for sth 弥补某事
+- compensate sb for sth 因某事补偿某人
+
+compile /kəmˈpaɪl/ v. 汇编；编制
+- compile data 汇编数据
+- compile a list 编制清单
+
+comprehensive /ˌkɒmprɪˈhensɪv/ adj. 全面的；综合的
+- comprehensive review 全面审查
+- comprehensive plan 综合计划
+
+conceive /kənˈsiːv/ v. 构想；想象
+- conceive of sth 想象某事
+- conceive a plan 构想计划
+
+concise /kənˈsaɪs/ adj. 简明的；简洁的
+- concise summary 简明摘要
+- keep it concise 保持简洁
+
+conform /kənˈfɔːm/ v. 遵守；符合
+- conform to rules 遵守规则
+- conform with sth 与某物一致
+
+consensus /kənˈsensəs/ n. 共识；一致意见
+- reach a consensus 达成共识
+- consensus on sth 关于某事的共识
+
+constitute /ˈkɒnstɪtjuːt/ v. 构成；组成
+- constitute a threat 构成威胁
+- constitute a majority 构成多数
+
+contemplate /ˈkɒntəmpleɪt/ v. 考虑；沉思
+- contemplate doing sth 考虑做某事
+- contemplate the future 思考未来
+
+contradict /ˌkɒntrəˈdɪkt/ v. 反驳；与…矛盾
+- contradict sb 反驳某人
+- contradict the facts 与事实矛盾
+
+controversial /ˌkɒntrəˈvɜːʃl/ adj. 有争议的
+- controversial issue 有争议的问题
+- highly controversial 极具争议的
+
+convey /kənˈveɪ/ v. 传达；运送
+- convey meaning 传达意思
+- convey sth to sb 向某人传达某事
+
+credible /ˈkredəbl/ adj. 可信的；可靠的
+- credible evidence 可信证据
+- credible source 可靠来源
+
+crucial /ˈkruːʃl/ adj. 至关重要的
+- play a crucial role 起关键作用
+- be crucial to sth 对某事至关重要
+
+deteriorate /dɪˈtɪəriəreɪt/ v. 恶化；退化
+- deteriorate rapidly 迅速恶化
+- health deteriorates 健康恶化
+
+deviate /ˈdiːvieɪt/ v. 偏离；背离
+- deviate from sth 偏离某事
+- deviate from the plan 偏离计划
+
+diminish /dɪˈmɪnɪʃ/ v. 减少；削弱
+- diminish in value 价值下降
+- diminish the risk 降低风险
+
+discrepancy /dɪsˈkrepənsi/ n. 差异；不一致
+- discrepancy between A and B A与B之间的差异
+- explain the discrepancy 解释差异
+
+dispute /dɪˈspjuːt/ n. 争端；纠纷 v. 质疑；争论
+- settle a dispute 解决争端
+- dispute the claim 质疑该说法
+
+diverse /daɪˈvɜːs/ adj. 多样的；不同的
+- diverse cultures 多元文化
+- a diverse range of 各种各样的
+
+elaborate /ɪˈlæbərət/ adj. 精心制作的 v. 详细说明
+- elaborate on sth 详细说明某事
+- an elaborate design 精细的设计
+
+eliminate /ɪˈlɪmɪneɪt/ v. 消除；淘汰
+- eliminate waste 消除浪费
+- be eliminated from 从…中被淘汰
+
+emerge /ɪˈmɜːdʒ/ v. 出现；显露
+- emerge from sth 从某物中出现
+- new evidence emerges 新证据出现
+
+empirical /ɪmˈpɪrɪkl/ adj. 经验的；实证的
+- empirical evidence 实证证据
+- empirical research 实证研究
+
+enhance /ɪnˈhɑːns/ v. 提高；增强
+- enhance efficiency 提高效率
+- enhance one's ability 增强能力
+
+entail /ɪnˈteɪl/ v. 需要；涉及
+- entail risks 涉及风险
+- entail doing sth 需要做某事
+
+equivalent /ɪˈkwɪvələnt/ adj. 相等的 n. 对应物
+- be equivalent to 等同于
+- the equivalent of 相当于
+
+exaggerate /ɪɡˈzædʒəreɪt/ v. 夸大；夸张
+- exaggerate the problem 夸大问题
+- grossly exaggerate 严重夸大
+
+exceed /ɪkˈsiːd/ v. 超过；超越
+- exceed expectations 超出预期
+- exceed the limit 超过限制
+
+facilitate /fəˈsɪlɪteɪt/ v. 促进；使便利
+- facilitate communication 促进交流
+- facilitate the process 简化流程
+
+fluctuate /ˈflʌktʃueɪt/ v. 波动；起伏
+- fluctuate widely 大幅波动
+- fluctuate between A and B 在A与B之间波动
+
+fundamental /ˌfʌndəˈmentl/ adj. 基本的；根本的 n. 基本原则
+- fundamental change 根本变化
+- be fundamental to 对…至关重要
+
+highlight /ˈhaɪlaɪt/ v. 强调；突出 n. 亮点
+- highlight the importance 强调重要性
+- the highlight of 的亮点
+
+hinder /ˈhɪndə/ v. 阻碍；妨碍
+- hinder progress 阻碍进步
+- hinder sb from doing sth 妨碍某人做某事
+
+implement /ˈɪmplɪment/ v. 实施；执行 n. 工具
+- implement a policy 实施政策
+- implement reforms 推行改革
+
+imply /ɪmˈplaɪ/ v. 暗示；意味着
+- imply that... 暗示…
+- strongly imply 强烈暗示
+
+impose /ɪmˈpəʊz/ v. 强加；征收
+- impose sth on sb 把某物强加于某人
+- impose a tax 征税
+
+incentive /ɪnˈsentɪv/ n. 激励；刺激
+- provide an incentive 提供激励
+- incentive to do sth 做某事的动力
+
+incorporate /ɪnˈkɔːpəreɪt/ v. 包含；合并
+- incorporate sth into sth 把某物纳入某物
+- incorporate changes 纳入变化
+
+inevitable /ɪnˈevɪtəbl/ adj. 不可避免的
+- inevitable result 必然结果
+- it is inevitable that... …是不可避免的
+
+infer /ɪnˈfɜː/ v. 推断；推论
+- infer sth from sth 从某物推断某事
+- infer that... 推断出…
+
+inherent /ɪnˈhɪərənt/ adj. 固有的；内在的
+- inherent risk 内在风险
+- be inherent in 存在于…中
+
+initiate /ɪˈnɪʃieɪt/ v. 发起；开始
+- initiate a project 发起项目
+- initiate reforms 启动改革
+
+innovate /ˈɪnəveɪt/ v. 创新；革新
+- innovate constantly 不断创新
+- innovate in sth 在某方面创新
+
+integrate /ˈɪntɪɡreɪt/ v. 整合；使融入
+- integrate A with B 使A与B结合
+- integrate into society 融入社会
+
+interpret /ɪnˈtɜːprɪt/ v. 解释；口译
+- interpret data 解读数据
+- interpret for sb 为某人口译
+
+intervene /ˌɪntəˈviːn/ v. 干预；介入
+- intervene in sth 干预某事
+- intervene to do sth 介入做某事
+
+intricate /ˈɪntrɪkət/ adj. 复杂的；精细的
+- intricate details 复杂细节
+- intricate pattern 精细图案
+
+justify /ˈdʒʌstɪfaɪ/ v. 证明…合理；辩护
+- justify the decision 证明决定合理
+- justify doing sth 为做某事辩护
+
+maintain /meɪnˈteɪn/ v. 维持；主张
+- maintain balance 保持平衡
+- maintain that... 坚持认为…
+
+manipulate /məˈnɪpjuleɪt/ v. 操纵；控制
+- manipulate data 操纵数据
+- manipulate public opinion 操纵舆论
+
+mediate /ˈmiːdieɪt/ v. 调解；斡旋
+- mediate between A and B 在A与B之间调解
+- mediate a dispute 调解争端
+
+minimize /ˈmɪnɪmaɪz/ v. 使最小化；贬低
+- minimize the risk 将风险降到最低
+- minimize the damage 减小损害
+
+negotiate /nɪˈɡəʊʃieɪt/ v. 谈判；协商
+- negotiate with sb 与某人谈判
+- negotiate a deal 谈成交易
+
+obscure /əbˈskjʊə/ adj. 模糊的；鲜为人知的 v. 掩盖
+- obscure meaning 模糊含义
+- obscure the truth 掩盖真相
+
+optimize /ˈɒptɪmaɪz/ v. 优化；充分利用
+- optimize performance 优化性能
+- optimize the use of 充分利用
+
+persistent /pəˈsɪstənt/ adj. 持久的；坚持不懈的
+- persistent effort 持续努力
+- persistent problem 顽固问题
+
+plausible /ˈplɔːzəbl/ adj. 合理的；可信的
+- plausible explanation 合理解释
+- a plausible excuse 可信的借口
+
+precede /prɪˈsiːd/ v. 先于；在…之前
+- precede sth 先于某事
+- be preceded by 在…之前发生
+
+preliminary /prɪˈlɪmɪnəri/ adj. 初步的 n. 初步行动
+- preliminary results 初步结果
+- preliminary study 初步研究
+
+presume /prɪˈzjuːm/ v. 假定；推测
+- presume sb innocent 推定某人无罪
+- presume that... 假定…
+
+prevail /prɪˈveɪl/ v. 盛行；占优势
+- prevail in sth 在某地盛行
+- prevail over sth 战胜某物
+
+prohibit /prəˈhɪbɪt/ v. 禁止；阻止
+- prohibit sb from doing sth 禁止某人做某事
+- prohibit the sale of 禁止销售
+
+prolong /prəˈlɒŋ/ v. 延长；拖延
+- prolong life 延长寿命
+- prolong the process 拖延过程
+
+promote /prəˈməʊt/ v. 促进；提升
+- promote development 促进发展
+- promote sb to 提升某人至
+
+proportion /prəˈpɔːʃn/ n. 比例；部分
+- a large proportion of 大部分
+- in proportion to 与…成比例
+
+rational /ˈræʃnəl/ adj. 理性的；合理的
+- rational decision 理性决定
+- rational thinking 理性思维
+
+reconcile /ˈrekənsaɪl/ v. 调和；使和解
+- reconcile A with B 调和A与B
+- reconcile oneself to 使自己接受
+
+refine /rɪˈfaɪn/ v. 改进；提炼
+- refine the method 改进方法
+- refine oil 炼油
+
+reinforce /ˌriːɪnˈfɔːs/ v. 加强；巩固
+- reinforce the idea 强化观念
+- reinforce confidence 增强信心
+
+restrain /rɪˈstreɪn/ v. 抑制；约束
+- restrain oneself 克制自己
+- restrain sb from doing sth 阻止某人做某事
+
+retain /rɪˈteɪn/ v. 保留；保持
+- retain control 保持控制
+- retain information 记住信息
+
+reveal /rɪˈviːl/ v. 揭示；透露
+- reveal the truth 揭示真相
+- reveal that... 透露…
+
+rigid /ˈrɪdʒɪd/ adj. 僵硬的；严格的
+- rigid rules 严格规则
+- rigid structure 僵硬结构
+
+robust /rəʊˈbʌst/ adj. 强健的；稳健的
+- robust growth 强劲增长
+- robust system 稳健系统
+
+scope /skəʊp/ n. 范围；机会
+- beyond the scope of 超出…范围
+- scope for improvement 改进空间
+
+specify /ˈspesɪfaɪ/ v. 明确说明；指定
+- specify the details 明确细节
+- specify requirements 指定要求
+
+suppress /səˈpres/ v. 压制；抑制
+- suppress emotions 压抑情绪
+- suppress information 封锁信息
+
+sustain /səˈsteɪn/ v. 维持；支撑
+- sustain growth 维持增长
+- sustain damage 遭受损害
+
+trigger /ˈtrɪɡə/ v. 引发；触发 n. 诱因
+- trigger a debate 引发辩论
+- trigger reaction 触发反应
+
+undermine /ˌʌndəˈmaɪn/ v. 削弱；破坏
+- undermine confidence 削弱信心
+- undermine authority 破坏权威
+
+adapt /əˈdæpt/ v. 适应；改编
+- adapt to sth 适应某事物
+- adapt sth for sth 为某目的改编某物
+
+adopt /əˈdɒpt/ v. 采用；收养
+- adopt a policy 采取政策
+- adopt a child 收养孩子
+
+access /ˈækses/ n. 接近；使用权 v. 访问；获取
+- have access to sth 有权使用某物
+- access the Internet 上网
+
+excess /ɪkˈses/ n. 过量；超过 adj. 过量的
+- in excess of 超过
+- excess baggage 超重行李
+
+assure /əˈʃʊə/ v. 使确信；保证
+- assure sb of sth 向某人保证某事
+- assure sb that... 使某人确信
+
+ensure /ɪnˈʃʊə/ v. 确保；保证
+- ensure that... 确保…
+- ensure safety 确保安全
+
+principal /ˈprɪnsəpl/ adj. 主要的 n. 校长；主管
+- principal reason 主要原因
+- school principal 校长
+
+principle /ˈprɪnsəpl/ n. 原则；原理
+- in principle 原则上
+- moral principle 道德原则
+
+complement /ˈkɒmplɪment/ v. 补充；与…相配 n. 补充物
+- complement each other 相辅相成
+- be a complement to 是…的补充
+
+compliment /ˈkɒmplɪmənt/ n. 赞美；恭维 v. 赞美
+- pay sb a compliment 赞美某人
+- compliment sb on sth 就某事称赞某人
+```
