@@ -45,6 +45,19 @@ a{color:var(--brand)}
 .topbar .sub{color:var(--muted);font-size:12.5px}
 .topbar .spacer{flex:1}
 
+/* The owl from the launcher icon, repeated in-app so the product has a face.
+   Sized by attribute so it never collapses (the SVG-in-flex trap). */
+.brandmark{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.brandmark svg{display:block}
+
+.brand-footer{
+  display:flex;align-items:center;gap:10px;
+  margin:26px 0 8px;padding-top:18px;
+  border-top:1px solid var(--line);opacity:.75;
+}
+.brand-name{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.brand-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+
 /* Minimal-by-whitespace layout.
    Cards used to carry a border AND a shadow on every block, so the screen read
    as a stack of boxes and hierarchy came from outlines. Now a card is only a

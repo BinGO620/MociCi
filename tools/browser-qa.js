@@ -426,6 +426,17 @@ function check(name, ok, detail) {
   const setText = await cdp.eval('document.body.innerText');
   check('设置页有 AI 配置与发音', setText.includes('BASE_URL') && setText.includes('API Key') && setText.includes('发音'));
   check('设置页提示未配置 Key 时的状态', setText.includes('拍照批改（唯一 AI 用途）'));
+  // The full-page screenshots use captureBeyondViewport, which makes a sticky
+  // bottom bar appear mid-page. Verify its real position from the DOM instead of
+  // trusting the image.
+  const navPos = await cdp.eval("(()=>{const n=document.querySelector('.tabs');if(!n)return 'no-nav';const r=n.getBoundingClientRect();return JSON.stringify({bottom:Math.round(r.bottom),vh:window.innerHeight});})()");
+  let navOk = false;
+  try {
+    const p = JSON.parse(navPos);
+    navOk = p.bottom > p.vh - 120;
+  } catch (e) { navOk = false; }
+  check('底部导航贴在视口底部', navOk, navPos);
+  check('设置页显示 MociCi 品牌', setText.includes('MociCi') && setText.includes('默词 · 离线优先的自建词本'));
   await cdp.shot('23-settings');
   await cdp.eval(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('允许 HTTP') ? 1 : 0)`);
 
@@ -517,10 +528,12 @@ function check(name, ok, detail) {
   await cdp.shot('26-restored');
 
   // 17. clear-all confirmation flow (must not wipe without confirmation)
-  await cdp.eval("document.querySelectorAll('.tabs button')[3].click()");
+  // The entry moved to the wordbook tab: someone replacing their word list looks
+  // for it beside the import button, not under settings.
+  await cdp.eval("document.querySelectorAll('.tabs button')[1].click()");
   await sleep(350);
   const wordsBeforeClear = await cdp.eval("Object.keys(window.MociApp.store.loadBook().words).length");
-  await cdp.eval("(()=>{const b=[...document.querySelectorAll('.screen button')].find(x=>x.textContent.indexOf('清空全部数据')>=0);if(b)b.click();})()");
+  await cdp.eval("(()=>{const b=[...document.querySelectorAll('.screen button')].find(x=>x.textContent.indexOf('清空词本')>=0);if(b)b.click();})()");
   await sleep(350);
   const confirmShown = await cdp.eval("document.body.innerText");
   check('清空前出现二次确认', confirmShown.indexOf('清空全部数据？') >= 0 && confirmShown.indexOf('确认清空') >= 0);
@@ -529,7 +542,7 @@ function check(name, ok, detail) {
   const wordsAfterCancel = await cdp.eval("Object.keys(window.MociApp.store.loadBook().words).length");
   check('取消清空后数据完好', wordsAfterCancel === wordsBeforeClear, wordsBeforeClear + ' vs ' + wordsAfterCancel);
 
-  await cdp.eval("(()=>{const b=[...document.querySelectorAll('.screen button')].find(x=>x.textContent.indexOf('清空全部数据')>=0);if(b)b.click();})()");
+  await cdp.eval("(()=>{const b=[...document.querySelectorAll('.screen button')].find(x=>x.textContent.indexOf('清空词本')>=0);if(b)b.click();})()");
   await sleep(300);
   await cdp.eval("(()=>{const b=[...document.querySelectorAll('#sheet button')].find(x=>x.textContent.trim()==='确认清空');if(b)b.click();})()");
   await sleep(450);

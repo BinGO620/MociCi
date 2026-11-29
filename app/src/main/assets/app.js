@@ -683,7 +683,7 @@
           el('li', { text: '确认解析结果后开始学习与听写' })
         ])
       ]);
-      screen.appendChild(topbar('默词', '自建词本 · 记忆曲线 · 听写检验'));
+      screen.appendChild(topbar('默词', '自建词本 · 记忆曲线 · 听写检验', true));
       screen.appendChild(empty);
       return;
     }
@@ -697,7 +697,7 @@
       if ((w.tags || []).length) wrong++;
     });
 
-    screen.appendChild(topbar('默词', '已掌握 ' + mastered + ' / ' + words.length + ' 词'));
+    screen.appendChild(topbar('默词', '已掌握 ' + mastered + ' / ' + words.length + ' 词', true));
 
     // The subtitle already carries the "x / total", so each cell shows one figure
     // and one plain label. Previously the middle cell read "已掌握 · / 4", which
@@ -787,8 +787,37 @@
     });
   }
 
-  function topbar(title, sub) {
+  /**
+   * App mark: a small owl's head, matching the launcher icon.
+   *
+   * The product's name is MociCi but the UI only ever said 默词, so nothing told
+   * the user what the app is called. This puts the mark (and, in settings, the
+   * Latin name) back where it belongs. Drawn as inline SVG so it stays crisp and
+   * inherits no external colour.
+   */
+  function appMark(size) {
+    var s = size || 22;
+    var span = el('span', { class: 'brandmark' });
+    span.innerHTML =
+      '<svg viewBox="0 0 32 32" width="' + s + '" height="' + s + '" aria-hidden="true">' +
+        '<path d="M5.5 9.2 L8.2 3.4 L12.6 7.4 Z" fill="#F25C4A"/>' +
+        '<path d="M26.5 9.2 L23.8 3.4 L19.4 7.4 Z" fill="#F25C4A"/>' +
+        '<ellipse cx="16" cy="17" rx="10.4" ry="10.2" fill="#F25C4A"/>' +
+        '<ellipse cx="16" cy="18.6" rx="8" ry="7.4" fill="#FFECD6"/>' +
+        '<circle cx="12.4" cy="16.4" r="3.6" fill="#FFFFFF"/>' +
+        '<circle cx="19.6" cy="16.4" r="3.6" fill="#FFFFFF"/>' +
+        '<circle cx="12.7" cy="16.8" r="2.3" fill="#3A2622"/>' +
+        '<circle cx="19.9" cy="16.8" r="2.3" fill="#3A2622"/>' +
+        '<circle cx="13.7" cy="15.7" r="0.85" fill="#FFFFFF"/>' +
+        '<circle cx="20.9" cy="15.7" r="0.85" fill="#FFFFFF"/>' +
+        '<path d="M14.7 19.6 L17.3 19.6 L16 22.4 Z" fill="#FFB020"/>' +
+      '</svg>';
+    return span;
+  }
+
+  function topbar(title, sub, withMark) {
     return el('header', { class: 'topbar' }, [
+      withMark ? appMark(24) : null,
       el('div', { class: 'grow' }, [
         el('h1', { text: title }),
         sub ? el('div', { class: 'sub', text: sub }) : null
@@ -2392,6 +2421,12 @@
       el('button', { class: 'btn soft', text: '手动新增', onclick: openAddWord }),
       el('button', { class: 'btn ghost', text: '导入 / 追加', onclick: function () { navigate('import'); } })
     ]));
+    // Clearing the wordbook belongs HERE, not buried under "外观与危险操作" on
+    // the data tab: someone swapping in a fresh word list looks for it next to
+    // the import button. It was technically reachable before, but not findable.
+    screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:8px' }, [
+      el('button', { class: 'btn ghost sm', text: '清空词本，重新导入', onclick: confirmClear })
+    ]));
   }
 
   function renderWordRow(w) {
@@ -2954,11 +2989,26 @@
     ]));
 
     screen.appendChild(el('div', { class: 'card pad' }, [
-      el('div', { style: 'font-weight:650', text: '外观与危险操作' }),
+      el('div', { style: 'font-weight:650', text: '外观' }),
       el('div', { style: 'margin-top:8px' }, [theme]),
       el('div', { class: 'btn-row', style: 'margin-top:10px' }, [
-        el('button', { class: 'btn ghost', text: '查看提示词模板', onclick: showTemplate }),
-        el('button', { class: 'btn danger', text: '清空全部数据', onclick: confirmClear })
+        el('button', { class: 'btn ghost', text: '查看提示词模板', onclick: showTemplate })
+      ])
+    ]));
+
+    // Brand footer. "默词" alone never told anyone the app is called MociCi, so
+    // the Latin name and version live here, where users look for app info.
+    var ver = '';
+    try {
+      ver = (root.MociNative && root.MociNative.platform)
+        ? (nativeParse(root.MociNative.platform(), {}) || {}).version || ''
+        : '';
+    } catch (e) { }
+    screen.appendChild(el('div', { class: 'brand-footer' }, [
+      appMark(28),
+      el('div', {}, [
+        el('div', { class: 'brand-name', text: 'MociCi' }),
+        el('div', { class: 'brand-sub', text: '默词 · 离线优先的自建词本' + (ver ? ' · v' + ver : '') })
       ])
     ]));
     return screen;

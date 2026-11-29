@@ -424,7 +424,15 @@ final class NativeBridge {
             o.put("os", "android");
             o.put("sdk", android.os.Build.VERSION.SDK_INT);
             o.put("device", android.os.Build.MODEL == null ? "" : android.os.Build.MODEL);
-            o.put("version", "1.0");
+            // The real installed version, not a placeholder: the settings footer
+            // shows it, and a hard-coded value would quietly go stale.
+            String v = "";
+            try {
+                android.content.pm.PackageInfo pi = activity.getPackageManager()
+                        .getPackageInfo(activity.getPackageName(), 0);
+                v = pi.versionName == null ? "" : pi.versionName;
+            } catch (Throwable ignored) { }
+            o.put("version", v);
             return ok(o);
         } catch (Throwable t) {
             return err(String.valueOf(t.getMessage()));
