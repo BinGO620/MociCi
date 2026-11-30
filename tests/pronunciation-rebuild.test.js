@@ -33,18 +33,29 @@ test('audio: human audio is the default source', () => {
 });
 
 test('audio: the default provider is a recorded-audio service, accent aware', () => {
-  const fn = /function audioSourceUrl[\s\S]*?\n  }/.exec(APP);
-  assert.ok(fn, 'audioSourceUrl must exist');
+  const fn = /function audioSourceUrls[\s\S]*?\n  }/.exec(APP);
+  assert.ok(fn, 'audioSourceUrls must exist');
   assert.ok(/dict\.youdao\.com\/dictvoice/.test(fn[0]), 'the verified provider must be wired in');
   assert.ok(/type=/.test(fn[0]), 'the provider distinguishes accents by a type parameter');
   assert.ok(/speechAccent === 'uk'/.test(fn[0]), 'the chosen accent must select the clip');
 });
 
 test('audio: a custom endpoint can override the built-in provider', () => {
-  const fn = /function audioSourceUrl[\s\S]*?\n  }/.exec(APP)[0];
+  const fn = /function audioSourceUrls[\s\S]*?\n  }/.exec(APP)[0];
   assert.ok(/onlineTts/.test(fn), 'a user endpoint must take precedence');
   assert.ok(/\{text\}/.test(fn), 'the custom template keeps {text}');
   assert.ok(/\{accent\}/.test(fn), 'the custom template may use {accent}');
+});
+
+test('audio: a custom endpoint is not mixed with the built-in providers', () => {
+  const fn = /function audioSourceUrls[\s\S]*?\n  }/.exec(APP)[0];
+  // The custom branch returns before the built-in URLs are assembled, so a user
+  // service is used exactly as written rather than as a first attempt in a
+  // chain that silently falls through to third parties.
+  const customReturn = fn.indexOf('return [custom.replace');
+  const builtins = fn.indexOf('dict.youdao.com');
+  assert.ok(customReturn > 0 && customReturn < builtins,
+    'the custom endpoint must return before any built-in URL is built');
 });
 
 test('audio: the cache key includes the accent', () => {

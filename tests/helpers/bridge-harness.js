@@ -39,6 +39,9 @@ function createBridge(opts) {
   // Download-to-disk audio cache (mirrors HttpProxy.fetchToFile).
   const audioFiles = {};
   let audioFails = opts.audioFails === true;
+  // Per-URL verdict: return true / an error string to refuse, false / nothing
+  // to serve. Returning undefined falls back to the all-or-nothing flag above.
+  let audioFailRule = opts.audioFailRule || null;
   // Simulates a network-level 403 (empty body) on the diagnostic probe.
   let gatewayBlocked = opts.gatewayBlocked === true;
   // How async native callbacks answer JS. android-bridge.js installs
@@ -145,10 +148,24 @@ function createBridge(opts) {
      */
     audioFetch(url, key, callbackId) {
       calls.push({ name: 'audioFetch', argc: 3, url: url, key: key });
+      // Provider behaviour can differ per URL: the dictionary provider refuses
+      // text it has no recording of while the synthesiser serves everything, so
+      // tests must be able to say "this URL fails, that one succeeds".
+      let rule = null;
+      if (audioFailRule) {
+        try { rule = audioFailRule(url); } catch (e) { rule = null; }
+      }
+      const reason = rule === true ? 'simulated audio failure' : (typeof rule === 'string' ? rule : null);
+      // Mirror HttpProxy: an HTTP status means the server answered and refused
+      // this text ("provider"); anything else means the network is gone. Getting
+      // this wrong would make the app walk a chain of doomed requests offline.
+      let kind = null;
+      if (reason) kind = /^HTTP \d/.test(reason) ? 'provider' : 'network';
       // The real bridge is asynchronous and answers through the callback id (a
       // string), never a JS function — @JavascriptInterface only passes strings.
-      const reply = audioFails
-        ? JSON.stringify({ ok: false, error: 'simulated audio failure' })
+      const reply = (audioFails || reason)
+        ? JSON.stringify({ ok: false, error: reason || 'simulated audio failure',
+            kind: kind || 'network' })
         : (function () {
             const path = '/cache/audio/' + String(key).replace(/[^a-zA-Z0-9]/g, '_') + '.bin';
             audioFiles[String(key)] = path;
@@ -213,6 +230,7 @@ function createBridge(opts) {
     setTts(on) { ttsAvailable = on; },
     setFailWrites(on) { failWrites = on; },
     setAudioFails(on) { audioFails = on; },
+    setAudioFailRule(fn) { audioFailRule = fn; },
     setGatewayBlocked(on) { gatewayBlocked = on; },
     /** Route async replies to the sandbox's __mociResolve. */
     setResolver(fn) { resolver = fn; },

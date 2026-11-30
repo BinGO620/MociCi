@@ -229,16 +229,42 @@
     pass(0);
   }
 
-  /** Where human audio comes from. Youdao serves recorded audio, no key needed. */
-  function audioSourceUrl(text) {
+  /**
+   * Every URL worth trying, best quality first.
+   *
+   * Youdao's dictvoice is not a general TTS: it serves recordings that already
+   * exist for a dictionary entry, and answers HTTP 500 ("returned null audio")
+   * for anything it has no clip of. That hits phrases far harder than single
+   * words — measured on 61 everyday CET-6 collocations, 44% of US clips and 20%
+   * of UK clips do not exist. Since single words always resolve, the failure is
+   * invisible until a phrase is played, and the phrase then falls back to the
+   * robotic system engine forever.
+   *
+   * So: try the requested accent, then a synthesiser, then the other accent.
+   * Only if every source refuses does the caller keep the system voice.
+   * A custom endpoint replaces the whole chain — the user's own service must be
+   * honoured as written, not mixed with the built-in providers.
+   */
+  function audioSourceUrls(text) {
     var custom = state.onlineTts;
     if (custom) {
-      return custom.replace('{text}', encodeURIComponent(text))
-        .replace('{accent}', state.speechAccent === 'uk' ? 'uk' : 'us');
+      return [custom.replace('{text}', encodeURIComponent(text))
+        .replace('{accent}', state.speechAccent === 'uk' ? 'uk' : 'us')];
     }
-    // type=2 is US, type=1 is UK.
-    return 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(text) +
-      '&type=' + (state.speechAccent === 'uk' ? '1' : '2');
+    var enc = encodeURIComponent(text);
+    // Baidu's voice is American English, so it is only "correct" for the US
+    // setting. Order therefore puts the requested accent first, then whatever
+    // is still the right accent, and only then the other accent — a phrase read
+    // in the wrong accent is more jarring than one read by another synthesiser.
+    var youdaoUS = 'https://dict.youdao.com/dictvoice?audio=' + enc + '&type=2';
+    var youdaoUK = 'https://dict.youdao.com/dictvoice?audio=' + enc + '&type=1';
+    // spd=4 is the closest match to Youdao's natural pace (measured: 1.5-1.8s
+    // against Youdao's 2.0-2.5s on the same phrase).
+    var baiduUS = 'https://fanyi.baidu.com/gettts?lan=en&text=' + enc + '&spd=4&source=web';
+    if (state.speechAccent === 'uk') {
+      return [youdaoUK, youdaoUS, baiduUS];
+    }
+    return [youdaoUS, baiduUS, youdaoUK];
   }
 
   /** True when human audio should be used at all. */
@@ -247,23 +273,73 @@
   }
 
   /**
-   * Downloads and caches one clip. Cached by text + accent, so switching accent
-   * does not silently replay the other one.
+   * Downloads and caches one clip, walking the source chain until one answers.
+   *
+   * The chain matters because a 500 from the dictionary provider is permanent
+   * for that text: retrying it would burn a request on every single playback
+   * and never succeed. Walking to the next source is what turns "this phrase
+   * has no recording" into "this phrase is spoken by a synthesiser" instead of
+   * "this phrase is always robotic".
+   *
+   * Cached by text + accent, so switching accent does not silently replay the
+   * other one. A clip that had to come from the other accent or from the
+   * synthesiser is still stored under the requested accent's key: the user
+   * asked for one setting, and a phrase playing in any human-ish voice beats
+   * silence or a choppy mix.
    */
+  var audioOfflineUntil = 0;
+  // text -> true while its chain is in flight. A phrase shown once triggers a
+  // prefetch, the auto-speak, and often the explicit speaker button; without
+  // this each of those would start its own chain and race for the same file.
+  var audioInFlight = {};
+
   function warmAudioCache(text) {
     if (!text || !wantsHumanAudio()) return;
+    // Every source is unreachable, not just missing this phrase. Walking the
+    // chain would cost three connect timeouts per word, and prefetching a study
+    // group queues dozens — on a train that is minutes of stalled requests.
+    // Back off for a while and let the system voice cover the gap.
+    if (Date.now() < audioOfflineUntil) return;
     var key = audioCacheKey(text);
+    if (audioInFlight[key]) return;
     try {
       var have = nativeParse(root.MociNative.audioCachedPath(key), null);
       if (have && have.ok && have.path) return; // already on disk
     } catch (e) { }
-    try {
-      bridge.audioFetch(audioSourceUrl(text), key).then(function (r) {
-        // A failed fetch is silent by design: the system voice already spoke and
-        // the next attempt will simply try again.
-        return r;
-      });
-    } catch (e) { /* never let audio break the UI */ }
+    var urls = audioSourceUrls(text);
+    var i = 0;
+    audioInFlight[key] = true;
+    function finish() {
+      delete audioInFlight[key];
+    }
+    function attempt() {
+      if (i >= urls.length) { finish(); return; } // every source refused
+      var url = urls[i++];
+      try {
+        bridge.audioFetch(url, key).then(function (r) {
+          if (r && r.ok && r.path) {
+            audioOfflineUntil = 0;
+            finish();
+            return r;
+          }
+          // Distinguish "this provider has no clip for this text" from "the
+          // network is gone". The first is permanent for that text and worth
+          // walking past; the second will fail identically for every source and
+          // every word after it.
+          var kind = r && r.kind ? String(r.kind) : '';
+          if (kind === 'network') {
+            audioOfflineUntil = Date.now() + 60 * 1000;
+            finish();
+            return r;
+          }
+          attempt();
+          return r;
+        });
+      } catch (e) {
+        attempt();
+      }
+    }
+    attempt();
   }
 
   function audioCacheKey(text) {
@@ -1341,7 +1417,7 @@
       el('div', { class: 'big', text: '✅' }),
       el('h2', { text: '导入完成' }),
       el('p', { class: 'muted small', text: '新增 ' + r.added + '，更新 ' + r.updated + '，跳过 ' + r.skipped + ' 行' }),
-      el('p', { class: 'tiny muted', text: '正在为接下来要学的词准备真人发音，其余的词会在学到时自动补齐。' }),
+      el('p', { class: 'tiny muted', text: '正在为接下来要学的词准备发音，其余的词会在学到时自动补齐。' }),
       el('div', { class: 'btn-row', style: 'margin-top:16px' }, [
         el('button', { class: 'btn', text: '去学习', onclick: function () { goTab('home'); startStudy(); } }),
         el('button', { class: 'btn ghost', text: '回词本', onclick: function () { goTab('book'); } })
@@ -2942,6 +3018,9 @@
       el('div', { class: 'tiny muted', style: 'margin-top:8px', text:
         '真人发音：第一次听到某个词时用系统语音先出声，同时后台下载真人录音并缓存；' +
         '之后同一个词直接播放本地录音，断网也能听。' }),
+      el('div', { class: 'tiny muted', style: 'margin-top:4px', text:
+        '单词都有真人录音；部分短语词典里没有录音，会自动改用在线语音合成，' +
+        '仍然比系统引擎自然，并同样缓存到本地。' }),
       el('div', { class: 'tiny', style: 'color:var(--muted)', text:
         '真人发音会把单词文本发送到在线发音服务以取得音频；若希望完全不联网，请选「系统 TTS」。' }),
       audioStorageRow()

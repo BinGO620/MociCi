@@ -232,7 +232,13 @@ final class HttpProxy {
                         + ",\"bytes\":" + bytes.length
                         + ",\"mime\":" + org.json.JSONObject.quote(mime == null ? "audio/mpeg" : mime) + "}";
             } catch (Throwable t) {
-                result = errorJson(t);
+                // An HTTP status, an empty body or an oversized body all mean the
+                // server was reached and had nothing usable for this text; those
+                // are worth walking past. A socket-level failure means the
+                // network is gone, and every source will fail the same way.
+                String m = t.getMessage() == null ? "" : t.getMessage();
+                boolean reached = m.startsWith("HTTP ") || m.equals("音频为空") || m.equals("响应过大");
+                result = errorJson(t, reached ? "provider" : "network");
             } finally {
                 if (conn != null) try { conn.disconnect(); } catch (Throwable ignored) { }
             }
@@ -328,9 +334,27 @@ final class HttpProxy {
     }
 
     private static String errorJson(Throwable t) {
+        return errorJson(t, null);
+    }
+
+    /**
+     * @param kind "network" when the failure is about reaching the server at all,
+     *             "provider" when the server was reached and refused the request,
+     *             null when the caller does not care.
+     *
+     * The audio path needs this split: a provider that has no clip of a phrase
+     * answers the same way every time, so the app walks to its next source, while
+     * a dead network fails identically for every source and every word after it
+     * — walking the chain there would just queue up timeouts.
+     */
+    private static String errorJson(Throwable t, String kind) {
         String msg = t.getMessage();
         if (msg == null) msg = t.getClass().getSimpleName();
-        return "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(msg) + "}";
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"ok\":false,\"error\":").append(org.json.JSONObject.quote(msg));
+        if (kind != null) sb.append(",\"kind\":").append(org.json.JSONObject.quote(kind));
+        sb.append('}');
+        return sb.toString();
     }
 
     private static String readAll(InputStream in, int max) throws Exception {
