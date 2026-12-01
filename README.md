@@ -4,17 +4,17 @@
 
 ## 下载安装
 
-**最新版**：[Releases](https://github.com/BinGO620/MociCi/releases)
+**最新版**：[Releases](https://github.com/BinGO620/MociCi/releases/latest)
 
-当前预发布版 `v0.9.1-pre`：
-https://github.com/BinGO620/MociCi/releases/download/v0.9.1-pre/MociCi-0.9.1-pre.apk
+当前预发布版 `v0.9.20-pre`：
+https://github.com/BinGO620/MociCi/releases/download/v0.9.20-pre/MociCi-0.9.20-pre.apk
 
 | | |
 |---|---|
 | 要求 | Android 7.0（API 24）及以上 |
 | 包名 | `com.moci.cet6` |
-| 大小 | 约 110 KB |
-| 状态 | ⚠️ **预发布，未经真机验证**，已知问题见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md) |
+| 大小 | 约 165 KB |
+| 状态 | ⚠️ **预发布**，已知问题见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md) |
 
 安装时手机需允许「安装未知来源应用」。首次打开是空词本，按下面的三步导入。
 
