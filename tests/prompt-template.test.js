@@ -97,3 +97,72 @@ test('template: the app can still show and copy it', () => {
   assert.ok(/showTemplate/.test(APP), 'the sheet must remain reachable');
   assert.ok(/复制提示词/.test(APP), 'and copyable in one tap');
 });
+
+/* -------------------------------------------------------------- collocations */
+
+/**
+ * Collocations must be real English, not templates with holes in them.
+ *
+ * The app speaks collocations aloud and dictates them. `sth` / `sb` break both:
+ * a speech engine either spells them out or trips over them, and a dictation
+ * that expects "allocate sth to sb" punishes a student who writes the phrasing
+ * naturally. Asked for complete fragments, the model supplies examples, which is
+ * also how a learner sees the rule applied instead of the rule stated.
+ */
+
+test('template: placeholder words are banned outright', () => {
+  assert.ok(/禁止出现 sth、sb/.test(TEMPLATE),
+    'the ban must be explicit, naming the tokens to avoid');
+});
+
+test('template: the banned tokens appear only in the contrast examples', () => {
+  // The two "write X instead of Y" examples are the whole teaching device; any
+  // other occurrence would be a leftover instruction to use them.
+  const lines = TEMPLATE.split('\n');
+  const withTokens = lines.filter(l => /\bsth\b|\bsb\b/.test(l));
+  withTokens.forEach(l => {
+    const isContrast = /而不是/.test(l);
+    const isBan = /禁止出现/.test(l);
+    assert.ok(isContrast || isBan,
+      'sth/sb may only appear where they are rejected: ' + l.trim());
+  });
+});
+
+test('template: it asks for complete, sayable fragments of a bounded length', () => {
+  assert.ok(/完整的英文句子片段/.test(TEMPLATE), 'the requirement must be stated');
+  assert.ok(/能直接朗读、直接听写/.test(TEMPLATE),
+    'and justified by what the app actually does with it');
+  assert.ok(/3-8 个词/.test(TEMPLATE),
+    'long enough to show usage, short enough to hear and write');
+});
+
+test('template: concrete replacements are shown, not just demanded', () => {
+  assert.ok(/allocate funds to schools/.test(TEMPLATE), 'a filled-in verb phrase');
+  assert.ok(/remind him of the deadline/.test(TEMPLATE), 'a filled-in verb+object phrase');
+});
+
+test('template: no example line itself contains a placeholder', () => {
+  // Everything after 示例：is what the model is most likely to imitate verbatim.
+  const i = TEMPLATE.indexOf('示例：');
+  const j = TEMPLATE.indexOf('请输出以下内容');
+  const examples = TEMPLATE.slice(i, j);
+  assert.ok(examples.length > 50, 'the example block must be present');
+  assert.ok(!/\bsth\b|\bsb\b/.test(examples),
+    'an example containing a placeholder teaches the opposite of the rule');
+});
+
+test('template: the example block still parses as a real wordlist', () => {
+  const parser = require('../app/src/main/assets/js/parser.js');
+  const i = TEMPLATE.indexOf('示例：');
+  const j = TEMPLATE.indexOf('请输出以下内容');
+  const block = TEMPLATE.slice(i + 3, j).trim();
+  const r = parser.parse(block);
+  assert.equal(r.ok, true, 'the examples must be valid input to the parser');
+  assert.ok(r.entries.length >= 3, 'at least the three known words');
+  r.entries.forEach(e => {
+    assert.ok(e.collo.length >= 1, e.en + ' must keep at least one collocation');
+    e.collo.forEach(c => {
+      assert.ok(!/\bsth\b|\bsb\b/.test(c), e.en + ' collocation has a placeholder: ' + c);
+    });
+  });
+});

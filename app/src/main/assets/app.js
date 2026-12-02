@@ -567,6 +567,10 @@
 
   root.__mociBack = function () {
     if ($('#sheet')) { closeSheet(); return true; }
+    // Grading blocks the device back button as well. The whole complaint was
+    // that leaving mid-grading was possible and silent; the progress layer is
+    // useless if hardware back walks straight through it.
+    if (gradingJob) { toast('正在批改，请等完成或点取消'); return true; }
     if (!state.screen) {
       if (state.tab !== 'home') { goTab('home'); return true; }
       return false;
@@ -2132,15 +2136,94 @@
         el('div', { class: 'tiny', style: 'color:var(--warn)', text: '拍照批改是唯一的 AI 用途。请到设置页填入 API Key 后重试。' })
       ]));
     }
+    var busy = !!gradingJob;
     screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:14px' }, [
-      el('button', { class: 'btn', text: '拍照 / 选图', disabled: key ? null : '', onclick: function () { pickHandwritingImage(s); } }),
+      // While a pass is running the button says so and is disabled. Returning to
+      // this screen after backgrounding the app is a real path (the overlay can
+      // be behind it), and a live "take another photo" button there is exactly
+      // what produced duplicate grading.
+      el('button', { class: 'btn', text: busy ? '正在批改…' : '拍照 / 选图',
+        disabled: (key && !busy) ? null : '',
+        onclick: function () { pickHandwritingImage(s); } }),
       el('button', { class: 'btn ghost', text: '手动核对', onclick: function () { navigate('dictate'); s.mode = 'type'; render(); } })
     ]));
     return screen;
   }
 
+  /**
+   * Handwriting grading, which is the one long operation in the app.
+   *
+   * A vision model reading a photo takes tens of seconds, and the old code gave
+   * no sign of that: it fired a toast that vanished in under two seconds, kept
+   * the buttons live, and let the user navigate away. The reports were exactly
+   * what that design invites — "I couldn't tell when it finished, so I thought
+   * it failed and kept taking photos," each photo starting another full grading
+   * pass. The result was duplicate spending and results that arrived while he
+   * was looking at a different screen.
+   *
+   * So grading now owns a modal progress layer that cannot be dismissed by
+   * tapping outside, blocks the whole UI underneath, counts the seconds, and
+   * offers an explicit way out. The in-flight request is tracked so a second
+   * submit is impossible, and a late reply for an abandoned attempt is dropped
+   * rather than appearing from nowhere.
+   */
+  var gradingJob = null;
+
+  function gradingOverlay() {
+    return $('#grading');
+  }
+
+  function closeGradingOverlay() {
+    var o = gradingOverlay();
+    if (o && o.parentNode) o.parentNode.removeChild(o);
+  }
+
+  function showGradingOverlay(s, onCancel) {
+    closeGradingOverlay();
+    var started = Date.now();
+    var elapsed = el('div', { class: 'tiny muted', text: '已用 0 秒' });
+    var hint = el('div', { class: 'tiny muted', style: 'margin-top:2px',
+      text: '批改需要把照片发给 AI 逐题转写，通常 20-60 秒。' });
+    var bar = el('div', { class: 'progressbar', style: 'margin-top:12px' }, [el('i', { style: 'width:6%' })]);
+    var fill = bar.firstChild;
+
+    var ov = el('div', { class: 'grading', id: 'grading' }, [
+      el('div', { class: 'panel' }, [
+        el('div', { class: 'grading-spin' }),
+        el('div', { style: 'font-weight:650;margin-top:12px;text-align:center', text: '正在批改手写照片' }),
+        el('div', { class: 'small muted center', style: 'margin-top:4px',
+          text: '共 ' + s.questions.length + ' 题，请留在本页' }),
+        bar,
+        elapsed,
+        hint,
+        el('button', { class: 'btn ghost sm', style: 'margin-top:14px', text: '取消批改', onclick: onCancel })
+      ])
+    ]);
+    document.body.appendChild(ov);
+
+    // The bar eases toward 92% and stops: the real duration is unknown, and a
+    // bar that fills to 100% and then waits would look hung. The seconds count
+    // is the honest signal, so it carries the message.
+    var timer = setInterval(function () {
+      var secs = Math.round((Date.now() - started) / 1000);
+      elapsed.textContent = '已用 ' + secs + ' 秒';
+      var pct = 6 + 86 * (1 - Math.exp(-secs / 22));
+      if (secs > 45) hint.textContent = '比平时慢一些，模型可能正在排队，可以继续等或取消。';
+      fill.style.width = Math.min(92, pct).toFixed(0) + '%';
+    }, 500);
+
+    return function stop() {
+      clearInterval(timer);
+      closeGradingOverlay();
+    };
+  }
+
   function pickHandwritingImage(s) {
     if (!native || !bridge) { toast('浏览器调试不支持拍照，请用键入模式'); return; }
+    // Taking another photo while a grading pass is running is what produced the
+    // duplicate submissions this replaces. Refuse at the entry point too, not
+    // only in the overlay.
+    if (gradingJob) { toast('上一张还在批改，请稍候'); return; }
     bridge.camera().then(function (r) {
       if (r && r.ok && r.base64) { gradeHandwriting(s, r.base64); return; }
       if (r && r.error && r.error !== 'cancelled') {
@@ -2157,6 +2240,10 @@
     var baseUrl = getPref('baseUrl', 'https://llm.ujn.edu.cn/v1');
     var model = getPref('model', 'deepseek-v41-flash');
     if (!key) { toast('请先在设置里配置 API Key'); return; }
+    // One grading pass at a time. The overlay blocks the UI, and this guard
+    // covers the paths the overlay cannot (a back press mid-request).
+    if (gradingJob) { toast('上一张还在批改，请稍候'); return; }
+
     var items = s.questions.map(function (q) { return { type: q.type, answer: q.answer, prompt: q.prompt }; });
     var prompt = appmeta.buildGradingPrompt(items);
     var body = JSON.stringify({
@@ -2174,15 +2261,52 @@
       // truncated (unparseable) JSON, so state a budget large enough for both.
       max_tokens: 8192
     });
-    toast('正在批改…');
+
+    var stopOverlay = showGradingOverlay(s, cancelGrading);
+    var job = { cancelled: false, stop: stopOverlay };
+    gradingJob = job;
+
+    function finish() {
+      job.stop();
+      if (job.slowTimer) { clearTimeout(job.slowTimer); job.slowTimer = null; }
+      if (gradingJob === job) gradingJob = null;
+    }
+
+    // The bridge's own request timeout is 130s. Past that the promise resolves
+    // as a failure and this fires first, so the overlay never outlives the wait
+    // it is describing — a spinner that keeps turning after the request died is
+    // worse than no spinner, because it says "still working" when nothing is.
+    job.slowTimer = setTimeout(function () {
+      if (job.cancelled || gradingJob !== job) return;
+      job.cancelled = true;   // ignore whatever the request eventually says
+      finish();
+      showGradingFailure(s, '批改超时了。网络可能不稳定，或模型服务在排队。');
+    }, 135000);
+    function cancelGrading() {
+      // The HTTP request itself cannot be aborted through the bridge, so the
+      // reply is simply ignored when it arrives. Cancelling must not strand the
+      // screen behind the overlay, though: close it and say what happened.
+      job.cancelled = true;
+      finish();
+      toast('已取消批改');
+      render();
+    }
+
     bridge.httpPost(baseUrl.replace(/\/+$/, '') + '/chat/completions', body).then(function (r) {
+      // A reply that arrives after the user cancelled is dropped: showing a
+      // result screen for an attempt they abandoned would be confusing, and it
+      // is exactly the "results appear from nowhere" symptom being fixed.
+      if (job.cancelled) return;
       if (!r || !r.ok) {
         var msg = (r && r.error) || ('HTTP ' + (r && r.status));
         try {
           var parsedErr = JSON.parse(r.body || '{}');
           if (parsedErr.error && parsedErr.error.message) msg = parsedErr.error.message;
         } catch (e) { }
-        showError('批改失败：' + msg);
+        finish();
+        // The photo is a one-shot action, so a failure must leave a way to retry
+        // rather than dumping the user back to a page that looks untouched.
+        showGradingFailure(s, '批改失败：' + msg);
         return;
       }
       var text = '';
@@ -2190,13 +2314,37 @@
         var env = JSON.parse(r.body);
         text = env.choices[0].message.content;
       } catch (e) {
-        showError('响应格式无法解析');
+        finish();
+        showGradingFailure(s, '响应格式无法解析，可能是模型没有按格式返回。');
         return;
       }
       var results = parseGradingResponse(text, s.questions);
+      var missing = results.filter(function (x) { return x.missing; }).length;
+      if (missing === results.length && results.length > 0) {
+        // Every question unreadable usually means the photo was not legible, not
+        // that every answer was wrong. Saying so beats a 0% result.
+        finish();
+        showGradingFailure(s, '照片里没能识别出任何答案，请确认字迹清晰、光线充足后重拍。');
+        return;
+      }
       s.answers = results.map(function (x) { return { wrote: x.wrote, correct: x.correct }; });
+      finish();
       navigate('result', { grading: results, questions: s.questions, handMode: true });
     });
+  }
+
+  /** Failure state for a one-shot photo: explains it and offers the retry. */
+  function showGradingFailure(s, message) {
+    openSheet('批改没有完成', el('div', {}, [
+      el('p', { class: 'small', text: message }),
+      el('p', { class: 'tiny muted', text: '照片没有被记录，重拍一张再试即可。' })
+    ]), [
+      el('button', { class: 'btn ghost', text: '稍后再说', onclick: closeSheet }),
+      el('button', { class: 'btn', text: '重新拍照', onclick: function () {
+        closeSheet();
+        pickHandwritingImage(s);
+      } })
+    ]);
   }
 
   function parseGradingResponse(text, questions) {

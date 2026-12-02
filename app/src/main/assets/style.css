@@ -249,6 +249,34 @@ input.input[type=range]::-moz-range-thumb{
 .sheet h3{margin:0 0 4px;font-size:16px}
 .sheet .panel .btn-row{margin-top:14px}
 
+/* Handwriting grading progress.
+   A modal layer, not a toast: a vision model takes tens of seconds, and the
+   toast that used to be the only feedback vanished after 1.9s. It also has to
+   block the screen underneath — tapping around mid-grading is what led to
+   duplicate submissions. Deliberately no backdrop-tap-to-dismiss. */
+.grading{
+  position:fixed;inset:0;background:rgba(10,14,22,.55);display:flex;align-items:center;
+  justify-content:center;padding:24px;z-index:70;animation:fade .16s ease;
+}
+.grading .panel{
+  background:var(--card);width:100%;max-width:320px;border-radius:18px;
+  padding:22px 20px;animation:up .2s ease;
+}
+.grading-spin{
+  width:34px;height:34px;margin:0 auto;border-radius:50%;
+  border:3px solid var(--line);border-top-color:var(--brand);
+  animation:spin .9s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.grading .progressbar > i{transition:width .5s ease}
+.grading .btn{margin-left:auto;margin-right:auto;display:block}
+/* Respect the OS "reduce motion" setting: the spinner carries no information
+   the text does not, so it can simply sit still. */
+@media (prefers-reduced-motion: reduce){
+  .grading-spin{animation:none;border-top-color:var(--brand)}
+  .grading .progressbar > i{transition:none}
+}
+
 .toast{
   position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:#222A38;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;

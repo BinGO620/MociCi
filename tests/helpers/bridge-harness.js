@@ -44,6 +44,9 @@ function createBridge(opts) {
   let audioFailRule = opts.audioFailRule || null;
   // Simulates a network-level 403 (empty body) on the diagnostic probe.
   let gatewayBlocked = opts.gatewayBlocked === true;
+  // What httpPost answers: a body string, an object, a function of the request,
+  // or the string 'never' to leave the request hanging forever.
+  let postReply = opts.postReply === undefined ? null : opts.postReply;
   // How async native callbacks answer JS. android-bridge.js installs
   // __mociResolve inside the sandbox, which this module cannot reach, so the
   // test that boots the sandbox hands the resolver in here.
@@ -186,6 +189,30 @@ function createBridge(opts) {
       Object.keys(audioFiles).forEach(k => { delete audioFiles[k]; });
       return okObj({ bytes: 0 });
     },
+    /**
+     * Mirrors HttpProxy.postJson. Until now the harness had no implementation,
+     * so the AI grading path — the app's only long network operation — could not
+     * be exercised at all.
+     *
+     * `postReply` decides what comes back: a string is used as the HTTP body,
+     * an object is JSON-encoded, and a function receives the request body so a
+     * test can answer differently per request (or never answer at all).
+     */
+    httpPost(url, body, callbackId) {
+      calls.push({ name: 'httpPost', argc: 3, url: url, body: body });
+      let reply;
+      if (postReply === 'never') return;   // simulates a request that hangs
+      if (typeof postReply === 'function') {
+        const r = postReply(body);
+        if (r === 'never') return;
+        reply = typeof r === 'string' ? r : JSON.stringify(r);
+      } else if (postReply != null) {
+        reply = typeof postReply === 'string' ? postReply : JSON.stringify(postReply);
+      } else {
+        reply = JSON.stringify({ ok: false, status: 500, body: '{"error":{"message":"no postReply configured"}}' });
+      }
+      setTimeout(() => { if (resolver) resolver(callbackId, reply); }, 0);
+    },
     /** Mirrors HttpProxy.getJson; `gatewayBlocked` simulates a network-level 403. */
     httpGetJson(url, callbackId) {
       const reply = gatewayBlocked
@@ -231,6 +258,7 @@ function createBridge(opts) {
     setFailWrites(on) { failWrites = on; },
     setAudioFails(on) { audioFails = on; },
     setAudioFailRule(fn) { audioFailRule = fn; },
+    setPostReply(v) { postReply = v; },
     setGatewayBlocked(on) { gatewayBlocked = on; },
     /** Route async replies to the sandbox's __mociResolve. */
     setResolver(fn) { resolver = fn; },

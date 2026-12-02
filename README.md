@@ -6,8 +6,8 @@
 
 **最新版**：[Releases](https://github.com/BinGO620/MociCi/releases/latest)
 
-当前预发布版 `v0.9.20-pre`：
-https://github.com/BinGO620/MociCi/releases/download/v0.9.20-pre/MociCi-0.9.20-pre.apk
+当前预发布版 `v0.9.21-pre`：
+https://github.com/BinGO620/MociCi/releases/download/v0.9.21-pre/MociCi-0.9.21-pre.apk
 
 | | |
 |---|---|
