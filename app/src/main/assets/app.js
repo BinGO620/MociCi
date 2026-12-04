@@ -634,9 +634,12 @@
     }
     app.appendChild(content);
     // Full-screen flows (import/study/dictate) own the screen; showing tabs
-    // there invites accidental navigation that would drop the session.
+    // there invites accidental navigation that would drop the session. The study
+    // round still needs an in-thumb-reach control, so it gets its own bar in the
+    // same slot instead of a tab bar.
     var fullScreen = state.screen && ['import', 'import-summary', 'import-detail', 'import-done', 'study', 'dictate', 'result'].indexOf(state.screen) >= 0;
     if (!fullScreen) app.appendChild(renderTabs());
+    else if (state.screen === 'study') app.appendChild(renderStudyBar());
   }
 
   /** Last-resort screen: keeps the app usable when a view fails to build. */
@@ -711,7 +714,12 @@
     keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2.2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M9.5 13.5h.01M13 13.5h.01M16.5 13.5h5"/><path d="M8 16.5h8"/>',
     camera: '<path d="M3 8.5A2 2 0 0 1 5 6.5h1.6l1.2-1.8h6.4l1.2 1.8H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.2"/>',
     health: '<path d="M3 12h3.5l2-5 3 10 2.5-5H21"/>',
-    import: '<path d="M12 3v12"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 20h16"/>'
+    import: '<path d="M12 3v12"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 20h16"/>',
+    // Study-bar icons. Arrows are separate glyphs from the tab icons so the bar
+    // never looks like a navigation tab that happens to be pressed.
+    back: '<path d="M14.5 5 8 12l6.5 7"/>',
+    fwd: '<path d="M9.5 5 16 12l-6.5 7"/>',
+    eye: '<path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>'
   };
 
   /** Builds a 24x24 stroked SVG that inherits the surrounding text colour. */
@@ -1752,17 +1760,27 @@
    * `handlers` supplies the actions so the same wiring can drive the front and
    * the back of the card, which have different affordances.
    */
-  function bindCardGestures(cardEl, handlers, enabled) {
+  /**
+   * When the last real touch ended.
+   *
+   * Module-level, not per-card, for a specific reason: the tap handler re-renders
+   * the screen, which throws the touched element away and builds a new one. The
+   * browser's synthesised click then lands on the NEW element, whose closure has
+   * its own (zero) timestamp — so it passed the guard and undid the flip. The
+   * "tap does nothing" report was exactly this.
+   */
+  var lastTouchAt = 0;
+
+  function bindCardGestures(hostEl, handlers, enabled) {
     var startX = 0, startY = 0, tracking = false, fromInteractive = false;
 
     // The switch exists for accidental touches and screen readers. When it is
-    // off the card is inert again, and the buttons below it are the only path —
-    // which is exactly the behaviour earlier versions had.
+    // off the host is inert again, and the action bar is the only way around.
     if (enabled === false) {
-      cardEl.className = cardEl.className.replace(/\s*gesture-on/g, '');
+      hostEl.className = hostEl.className.replace(/\s*gesture-on/g, '');
       return;
     }
-    cardEl.className += ' gesture-on';
+    hostEl.className += ' gesture-on';
 
     function onStart(e) {
       var t = (e.touches && e.touches[0]) || e;
@@ -1776,8 +1794,6 @@
       if (!tracking) return;
       var t = (e.touches && e.touches[0]) || e;
       if (!t) return;
-      // A clearly vertical drag is the user scrolling a long card; stop treating
-      // it as a gesture so the page scrolls normally.
       if (Math.abs(t.clientY - startY) > 24 &&
           Math.abs(t.clientY - startY) > Math.abs(t.clientX - startX)) {
         tracking = false;
@@ -1787,27 +1803,30 @@
     function onEnd(e) {
       if (!tracking) return;
       tracking = false;
+      lastTouchAt = Date.now();
       var t = (e.changedTouches && e.changedTouches[0]) || e;
       if (!t) return;
       var dx = t.clientX - startX;
       var dy = t.clientY - startY;
       var moved = Math.sqrt(dx * dx + dy * dy);
       var kind = classifyGesture(dx, dy, moved);
-      // A tap on the speaker (or any control) belongs to that control only.
       if (kind === 'tap' && fromInteractive) return;
       if (kind === 'next' && handlers.onNext) handlers.onNext();
       else if (kind === 'prev' && handlers.onPrev) handlers.onPrev();
       else if (kind === 'tap' && handlers.onTap) handlers.onTap();
     }
 
-    cardEl.addEventListener('touchstart', onStart, { passive: true });
-    cardEl.addEventListener('touchmove', onMove, { passive: true });
-    cardEl.addEventListener('touchend', onEnd);
-    cardEl.addEventListener('touchcancel', function () { tracking = false; });
-    // Desktop/browser QA has no touch events; a click stands in for the tap so
-    // the flip is still reachable there. Swipes remain touch-only.
-    cardEl.addEventListener('click', function (e) {
-      if (fromInteractive || isInteractiveTarget(e.target)) return;
+    hostEl.addEventListener('touchstart', onStart, { passive: true });
+    hostEl.addEventListener('touchmove', onMove, { passive: true });
+    hostEl.addEventListener('touchend', onEnd);
+    hostEl.addEventListener('touchcancel', function () { tracking = false; });
+    // Mouse input and browser QA have no touch events, so a click stands in for
+    // the tap. Any click within the window right after a real touch is the
+    // synthesised one and must be ignored — checked against a shared timestamp,
+    // because this handler belongs to the element that replaced the tapped one.
+    hostEl.addEventListener('click', function (e) {
+      if (Date.now() - lastTouchAt < 700) return;
+      if (isInteractiveTarget(e.target)) return;
       if (handlers.onTap) handlers.onTap();
     });
   }
@@ -1883,9 +1902,19 @@
 
     /* ---- the three study actions, shared by gestures and buttons ---- */
 
+    // The whole study area is the gesture surface, not just the card.
+    //
+    // The report was precise: "the swipe is on the word card, which is too much
+    // effort for a thumb" — the card sits in the upper half of the screen, and a
+    // one-handed user reaches the bottom third. So the surface is everything from
+    // the progress bar down to the tab bar, which is where a thumb naturally
+    // rests. The card is inside it, so tapping the card still works; so does
+    // tapping the empty space below it, which is really what "点空白屏幕" meant.
+    var stage = el('div', { class: 'study-stage' + (s.flipped ? ' flipped' : '') }, [cardEl]);
+
+    /* ---- the two actions, shared by gestures and the tab bar ---- */
+
     function flipTo(next) {
-      // Flip FIRST, then speak: the meaning should appear under the thumb without
-      // waiting for audio to start, and speak() is async anyway.
       s.flipped = !!next;
       persistSession();
       render();
@@ -1893,8 +1922,6 @@
 
     function goTo(nextIndex) {
       if (nextIndex < 0 || nextIndex >= total) {
-        // At either end a swipe does nothing. Saying so is better than pretending
-        // the gesture was never detected.
         toast(nextIndex < 0 ? '已经是第一个' : '已经是最后一个');
         return;
       }
@@ -1906,43 +1933,98 @@
       if (state.autoSpeak) speak(s.cards[s.index].en);
     }
 
-    bindCardGestures(cardEl, {
+    bindCardGestures(stage, {
       onTap: function () { flipTo(!s.flipped); },
       onNext: function () { goTo(s.index + 1); },
       onPrev: function () { goTo(s.index - 1); }
     }, state.studyGestures);
 
-    screen.appendChild(cardEl);
+    screen.appendChild(stage);
 
-    // The buttons remain: a gesture nobody can see is not discoverable, and they
-    // are the only path when a finger is unavailable.
-    if (!s.flipped) {
-      screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:14px' }, [
-        el('button', { class: 'btn block', text: '翻面看释义', onclick: function () {
-          // Fire before the re-render so audio starts while the card is still
-          // visually turning over (parallel, not sequential).
-          if (state.autoSpeak) speak(card.en);
-          flipTo(true);
-        } })
-      ]));
-      if (state.studyGestures) {
-        screen.appendChild(el('div', { class: 'hint center', text: '点卡片翻面 · 左右滑动换词' }));
-      }
+    // The study screen has no button row of its own. It gets a bottom action bar
+    // instead (see renderStudyBar), because a full-screen flow with its own bar
+    // should not stack a second set of controls above the tab bar.
+    if (state.studyGestures) {
+      screen.appendChild(el('div', { class: 'hint center', text: s.flipped
+        ? '左右滑动换词 · 点任意处收起'
+        : '点任意处看释义 · 左右滑动换词' }));
     } else {
+      // Gestures off: the old button row is the only way to flip, so it returns.
       screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:14px' }, [
-        el('button', { class: 'btn ghost', text: '上一张', disabled: s.index === 0 ? '' : null, onclick: function () {
-          goTo(s.index - 1);
-        } }),
-        el('button', { class: 'btn', text: s.index === total - 1 ? '进入听写' : '下一张', onclick: function () {
-          if (s.index === total - 1) { startDictation(); return; }
-          goTo(s.index + 1);
+        el('button', { class: 'btn block', text: s.flipped ? '收起释义' : '翻面看释义', onclick: function () {
+          if (!s.flipped && state.autoSpeak) speak(card.en);
+          flipTo(!s.flipped);
         } })
       ]));
-      if (state.studyGestures) {
-        screen.appendChild(el('div', { class: 'hint center', text: '左右滑动换词' }));
-      }
     }
     return screen;
+  }
+
+  /**
+   * Bottom action bar for the study screen.
+   *
+   * This replaces the tab bar while a round is open, which is the pattern the
+   * report asked for: "don't keep buttons, you already have two sets of switches".
+   * One bar, three actions, always in thumb reach:
+   *
+   *   上一词 · 看释义/收起 · 下一词
+   *
+   * The last card's "next" becomes 进入听写, which is the only way forward from
+   * the end of a round — that action must never be only a gesture.
+   */
+  function renderStudyBar() {
+    var s = state.session;
+    var bar = el('nav', { class: 'tabs study-bar' });
+    if (!s || !s.cards || !s.cards.length) {
+      bar.appendChild(el('button', { onclick: function () { goTab('home'); } },
+        [svgIcon('home'), el('span', { text: '首页' })]));
+      return bar;
+    }
+    var total = s.cards.length;
+    var card = s.cards[s.index];
+    var isLast = s.index >= total - 1;
+
+    bar.appendChild(el('button', {
+      disabled: s.index === 0 ? '' : null,
+      onclick: function () {
+        if (s.index <= 0) { toast('已经是第一个'); return; }
+        s.index--; s.flipped = false;
+        persistSession(); render();
+        prefetchStudyCards(s.cards, s.index);
+        if (state.autoSpeak) speak(s.cards[s.index].en);
+      }
+    }, [svgIcon('back'), el('span', { text: '上一词' })]));
+
+    bar.appendChild(el('button', {
+      class: 'on',
+      onclick: function () {
+        if (state.studyGestures) {
+          // With gestures on this is the visible affordance for "tap to reveal";
+          // it still flips directly, which is what a button is for.
+          if (!s.flipped && state.autoSpeak && card) speak(card.en);
+          s.flipped = !s.flipped;
+          persistSession(); render();
+          return;
+        }
+        if (!s.flipped && state.autoSpeak && card) speak(card.en);
+        s.flipped = !s.flipped;
+        persistSession(); render();
+      }
+    }, [svgIcon('eye'), el('span', { text: s.flipped ? '收起' : '看释义' })]));
+
+    bar.appendChild(el('button', {
+      onclick: function () {
+        if (isLast) { startDictation(); return; }
+        s.index++; s.flipped = false;
+        persistSession(); render();
+        prefetchStudyCards(s.cards, s.index);
+        if (state.autoSpeak) speak(s.cards[s.index].en);
+      }
+    }, isLast
+      ? [svgIcon('keyboard'), el('span', { text: '进入听写' })]
+      : [svgIcon('fwd'), el('span', { text: '下一词' })]));
+
+    return bar;
   }
 
   function abortSession() {

@@ -161,8 +161,17 @@ function studySession() {
   return { cards, index: 0, flipped: false, mode: null, questions: null, qIndex: 0, answers: [] };
 }
 
-/** The rendered card element for the current screen. */
+/**
+ * The gesture surface. It is the whole study stage, not only the card — that is
+ * the point of the last round of feedback ("the swipe is on the card, too much
+ * effort for a thumb").
+ */
 function cardEl(appRoot) {
+  return qs(appRoot, '.study-stage');
+}
+
+/** The rendered word card, inside the stage. */
+function wordCard(appRoot) {
   return qs(appRoot, '.study-card');
 }
 
@@ -228,7 +237,7 @@ test('gesture: tapping the card flips it, and tapping again flips back', () => {
 test('gesture: tapping the speaker does not flip the card', () => {
   const ctx = boot();
   render(ctx.appRoot, ctx.app);
-  const speaker = qsa(cardEl(ctx.appRoot), 'button')[0];
+  const speaker = qsa(wordCard(ctx.appRoot), 'button')[0];
   assert.ok(speaker, 'the speaker button must exist inside the card');
   tap(ctx.appRoot, { target: speaker });
   assert.equal(ctx.app.state.session.flipped, false,
@@ -294,15 +303,31 @@ test('css: the card looks tappable', () => {
 
 test('ui: the gestures are stated on screen, not left to be guessed', () => {
   const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
-  assert.ok(/点卡片翻面/.test(fn), 'the tap affordance must be visible');
+  assert.ok(/点任意处看释义/.test(fn), 'the tap affordance must be visible');
   assert.ok(/左右滑动换词/.test(fn), 'and so must the swipe');
 });
 
-test('ui: the buttons remain as the discoverable, accessible path', () => {
+test('ui: one control bar, not a button row stacked on top of the tabs', () => {
+  // The report: "this is a bezel-less phone, there shouldn't be buttons — you
+  // already have two sets of switches". A full-screen round now replaces the tab
+  // bar with a three-action bar instead of adding a row above it.
   const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
-  assert.ok(/翻面看释义/.test(fn), 'the flip button stays');
-  assert.ok(/上一张/.test(fn) && /下一张/.test(fn), 'so do prev/next');
-  assert.ok(/进入听写/.test(fn), 'and the last-card action is unchanged');
+  assert.ok(!/btn-row/.test(fn) || /state\.studyGestures/.test(fn),
+    'no permanent button row when gestures are on');
+  assert.ok(/renderStudyBar/.test(APP), 'the study bar must exist');
+  const bar = /function renderStudyBar[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(/上一词/.test(bar), 'the bar carries the previous action');
+  assert.ok(/看释义/.test(bar) && /收起/.test(bar), 'and the flip, two-way');
+  assert.ok(/下一词/.test(bar), 'and the next action');
+  assert.ok(/进入听写/.test(bar), 'the end of a round must not be gesture-only');
+  assert.ok(/renderStudyBar\(\)/.test(APP), 'and it must be mounted');
+});
+
+test('ui: with gestures off, the flip button comes back', () => {
+  // Otherwise a user who disabled gestures could not reveal a meaning at all.
+  const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
+  const off = fn.slice(fn.indexOf('} else {'));
+  assert.ok(/翻面看释义|收起释义/.test(off), 'the flip button must return when gestures are off');
 });
 
 /* ------------------------------------------------------------ the off switch */
@@ -336,4 +361,48 @@ test('ui: the gesture hint disappears when gestures are off', () => {
   })(ctx.appRoot);
   assert.ok(!/左右滑动换词/.test(text),
     'telling a user to swipe when swiping is disabled would be a lie');
+});
+
+/* ------------------------------------------- the synthesised click after a tap */
+
+test('gesture: a tap is not undone by the click the browser fires afterwards', () => {
+  // This is the bug that was reported as "tapping the blank area does nothing,
+  // only the flip button works". A real tap fires touchend AND then a click. The
+  // tap handler re-renders, so the click lands on a fresh element whose closure
+  // has no memory of the touch — it flipped the card straight back.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const stage = cardEl(ctx.appRoot);
+
+  stage.fire('touchstart', { touches: [{ clientX: 200, clientY: 900 }], target: stage });
+  stage.fire('touchend', { changedTouches: [{ clientX: 201, clientY: 901 }], target: stage });
+  assert.equal(ctx.app.state.session.flipped, true, 'the tap must reveal the meaning');
+
+  // The browser then dispatches this on the REBUILT stage element.
+  const rebuilt = cardEl(ctx.appRoot);
+  rebuilt.fire('click', { target: rebuilt });
+  assert.equal(ctx.app.state.session.flipped, true,
+    'the synthesised click must not flip it back — that made tapping look broken');
+});
+
+test('gesture: a mouse click still works when there is no touch at all', () => {
+  // Browser QA and desktop input have no touch events; the click is the tap.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  cardEl(ctx.appRoot).fire('click', { target: cardEl(ctx.appRoot) });
+  assert.equal(ctx.app.state.session.flipped, true, 'a plain click must flip');
+});
+
+test('gesture: the whole stage is the surface, not just the card', () => {
+  // "The swipe is on the word card, too much effort for a thumb." The stage
+  // fills the space down to the action bar, so a thumb reaches it.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const stage = cardEl(ctx.appRoot);
+  assert.ok(stage, 'a .study-stage element must exist');
+  assert.ok(/study-stage/.test(APP), 'and it must wrap the card');
+  // A tap far below the card (empty space) still flips.
+  stage.fire('touchstart', { touches: [{ clientX: 200, clientY: 1200 }], target: stage });
+  stage.fire('touchend', { changedTouches: [{ clientX: 200, clientY: 1201 }], target: stage });
+  assert.equal(ctx.app.state.session.flipped, true, 'tapping the empty area must work');
 });

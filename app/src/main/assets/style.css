@@ -322,10 +322,36 @@ details.fold[open] > summary::before{transform:rotate(90deg)}
 .vlist .spacer{width:1px}
 .vrow{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:0 2px;border-bottom:1px solid var(--line)}
 
+/* The gesture surface spans the whole study area, not just the card.
+   The report: "the swipe is on the word card, which is too much effort for a
+   thumb" — the card sits high on the screen while a one-handed thumb rests at
+   the bottom. This element fills the space between the progress bar and the
+   action bar, so a swipe or tap anywhere in reach does the job. `min-height`
+   guarantees a target even for a one-word front on a tall screen. */
+.study-stage{
+  flex:1 1 auto;
+  display:flex;flex-direction:column;
+  padding-top:14px;
+  min-height:42vh;
+  touch-action:pan-y manipulation;
+  -webkit-user-select:none;user-select:none;
+}
+/* Inert when the gesture switch is off: no swipe affordance, no text selection. */
+.study-stage:not(.gesture-on){touch-action:auto}
+
+/* Study action bar, in the slot the tab bar normally occupies.
+   Full-screen flow, so one bar with the three actions a round actually needs —
+   not a second button row stacked above the tabs. Three columns, because that is
+   how many controls it has. */
+.study-bar{grid-template-columns:repeat(3,1fr)}
+.study-bar button{color:var(--muted)}
+.study-bar button.on{color:var(--brand)}
+.study-bar button[disabled]{opacity:.35}
+.study-bar button[disabled]:active{transform:none;filter:none}
+
 /* The card has no fixed minimum height: a one-word front only needs ~180px, and
-   reserving 260px left a large dead zone between the word and the flip button.
-   Height now follows the content, so the front is compact and the back grows to
-   fit the meanings. */
+   reserving 260px left a large dead zone. Height follows the content, so the
+   front is compact and the back grows to fit the meanings. */
 .study-card{
   background:var(--card);border:0;border-radius:20px;padding:26px 18px;
   box-shadow:0 1px 2px rgba(16,24,40,.04);text-align:center;
