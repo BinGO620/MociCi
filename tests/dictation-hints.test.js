@@ -63,11 +63,16 @@ test('dictation: the no-meaning warning survives (it is not a hint)', () => {
 
 /* --------------------------------------------------- dictation speaks itself */
 
-test('dictation: each question is spoken automatically when shown', () => {
+test('dictation: typed mode does NOT auto-speak, listen mode does', () => {
   const body = jsFn(APP, 'renderDictateType');
-  assert.ok(/state\.autoSpeak/.test(body), 'auto-speak must gate it');
-  assert.ok(/speak\(speakText\)/.test(body), 'the answer must be spoken');
-  assert.ok(/q\.answer/.test(body), 'it speaks exactly what must be written');
+  // Typed dictation tests spelling: the Chinese is the cue, and reading the
+  // answer aloud hands over the letters. The speaker button stays for anyone who
+  // wants to hear it, but it must be a choice.
+  assert.ok(/listenMode \|\| state\.autoSpeak/.test(body),
+    'the gate must distinguish listen from typed');
+  assert.ok(/var listenMode = s\.mode === 'listen'/.test(body),
+    'listen mode must be identified explicitly');
+  assert.ok(/speakRepeatedly\(speakText, 2\)/.test(body), 'a phrase needs two passes');
 });
 
 test('dictation: re-rendering the same question does not repeat audio', () => {

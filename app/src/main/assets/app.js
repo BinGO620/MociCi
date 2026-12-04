@@ -1190,10 +1190,30 @@
 
     if (plan.counts.noMeaning) {
       var nm = el('div', { style: 'margin:10px 0;background:var(--warn-soft);border-radius:10px;padding:10px' }, [
-        el('div', { class: 'small', style: 'color:var(--warn);font-weight:650', text: '以下 ' + plan.counts.noMeaning + ' 个词无释义，听写时无中文提示' }),
-        el('div', { class: 'tiny', style: 'color:var(--warn);margin-top:4px', text: plan.noMeaning.slice(0, 40).map(function (n) { return n.en; }).join('、') })
+        // These words are skipped by the dictation queue entirely (see
+        // buildDictation), so saying "no Chinese prompt" described a screen the
+        // user would never see. They still work fine on the study cards.
+        el('div', { class: 'small', style: 'color:var(--warn);font-weight:650', text: '以下 ' + plan.counts.noMeaning + ' 个词无释义，不会进入听写' }),
+        el('div', { class: 'tiny', style: 'color:var(--warn);margin-top:4px', text: plan.noMeaning.slice(0, 40).map(function (n) { return n.en; }).join('、') }),
+        el('div', { class: 'tiny', style: 'color:var(--warn);margin-top:2px', text: '仍可正常学习；补上释义后它们会自动加入听写。' })
       ]);
       out.push(nm);
+    }
+
+    // Collocations without a Chinese gloss cannot become dictation questions, so
+    // they are dropped from the queue. The parser has always recorded this as a
+    // warning; the UI never showed it, leaving the user to wonder why some
+    // phrases never came up.
+    var noZhPhrases = 0;
+    try {
+      var warns = (imp && imp.parsed && imp.parsed.warnings) || [];
+      warns.forEach(function (w) { if (w && w.code === 'phrase-no-zh') noZhPhrases++; });
+    } catch (e) { noZhPhrases = 0; }
+    if (noZhPhrases > 0) {
+      out.push(el('div', { style: 'margin:10px 0;background:var(--warn-soft);border-radius:10px;padding:10px' }, [
+        el('div', { class: 'small', style: 'color:var(--warn);font-weight:650', text: noZhPhrases + ' 条搭配缺中文，已忽略' }),
+        el('div', { class: 'tiny', style: 'color:var(--warn);margin-top:4px', text: '搭配的中文是听写提示，没有中文就无法出题。补上中文后重新导入即可。' })
+      ]));
     }
 
     if (imp.parsed.mode === 'table') {
@@ -1796,7 +1816,11 @@
     ]));
     screen.appendChild(el('div', { class: 'card pad' }, [
       el('div', { style: 'font-weight:650', text: '选择作答方式' }),
-      el('div', { class: 'muted small', text: '15 题打乱顺序，含短语题。键入判分完全在本机进行。' })
+      // The count was hard-coded at 15 while the real queue is one question per
+      // card in this group — often 5 or 30 depending on the pace setting. Stating
+      // the real number avoids "it says 15 but there are 12".
+      el('div', { class: 'muted small', text: '本组 ' + (s.cards ? s.cards.length : 0) +
+        ' 题，打乱顺序，含短语题。键入判分完全在本机进行。' })
     ]));
     /**
      * Enters a dictation mode, REUSING the question set when one already exists.
@@ -1843,26 +1867,43 @@
 
   function renderDictateType(screen, s) {
     // A retry pass reuses this exact renderer with its own queue/answers.
-    var Q = s.retryPass ? s.retryQuestions : s.questions;
-    var A = s.retryPass ? s.retryAnswers : s.answers;
+    var Q = (s.retryPass ? s.retryQuestions : s.questions) || [];
+    var A = (s.retryPass ? s.retryAnswers : s.answers) || [];
     var idx = s.retryPass ? s.retryIndex : s.qIndex;
     var q = Q[idx];
     var answered = A[idx];
     if (!q) {
-      screen.appendChild(el('p', { class: 'muted', text: '没有题目' }));
+      // An empty queue has to be recoverable, not a dead end: indexing a null
+      // queue used to throw before this guard was even reached, which sent the
+      // whole page to the crash fallback. Give the way back first, then say why.
+      screen.appendChild(el('header', { class: 'topbar' }, [
+        el('button', { class: 'btn ghost sm', text: '返回', onclick: function () { goTab('home'); } }),
+        el('div', { class: 'grow center', style: 'font-weight:650', text: '听写' })
+      ]));
+      screen.appendChild(el('div', { class: 'card pad empty' }, [
+        el('div', { class: 'muted', text: '这一轮没有可以听写的题目' }),
+        el('div', { class: 'tiny muted', style: 'margin-top:6px',
+          text: '词本里的词都缺释义，或这一组的卡片已被删除。' })
+      ]));
+      screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:12px' }, [
+        el('button', { class: 'btn', text: '回首页', onclick: function () { goTab('home'); } })
+      ]));
       return screen;
     }
-    // Dictation is a listening exercise: speak the thing being tested as soon as
-    // the question appears, so the user hears exactly what they must write. Fired
-    // once per question (not on every re-render, which would repeat it after a
-    // keystroke or a re-render of the same question).
+    // Dictation speaks the item only in listen mode. In typed mode the Chinese is
+    // the cue and the spelling is the exercise — reading it aloud would hand over
+    // the letters, which turns spelling practice into listening practice. The
+    // speaker button is always there for when the learner wants to hear it.
     //
-    // Listen mode has no text to read, so a single pass is not enough to catch a
-    // phrase — it plays twice, with a pause that respects the speech rate.
-    if (state.autoSpeak && state.dictationSpoken !== (s.retryPass ? 'r' + idx : 'q' + idx)) {
+    // Listen mode has no text to read, so the audio IS the question and must play
+    // regardless of the auto-speak setting (that setting governs the convenience
+    // playback on study cards, not whether a listening test has a question).
+    // A phrase needs two passes to catch, with a pause that respects the rate.
+    var listenMode = s.mode === 'listen';
+    if ((listenMode || state.autoSpeak) &&
+        state.dictationSpoken !== (s.retryPass ? 'r' + idx : 'q' + idx)) {
       state.dictationSpoken = s.retryPass ? 'r' + idx : 'q' + idx;
       var speakText = q.answer;
-      var listenMode = s.mode === 'listen';
       setTimeout(function () {
         if (listenMode) speakRepeatedly(speakText, 2);
         else speak(speakText);
@@ -1900,7 +1941,10 @@
         : (q.type === 'phrase' ? '写出英文短语' : '写出英文单词') }),
       isListen
         ? el('div', { class: 'qi', style: 'color:var(--muted);font-size:17px;font-weight:500', text: '点击下方喇叭重听' })
-        : el('div', { class: 'qi', text: q.prompt || (q.type === 'word' ? '（无中文提示）' : '') }),
+        // A prompt-less phrase used to render as an empty div, leaving only the
+        // hint line and a speaker — indistinguishable from a broken screen. Every
+        // question now falls back to text that says what to do instead.
+        : el('div', { class: 'qi', text: q.prompt || (q.type === 'phrase' ? '（无中文提示，点喇叭听发音）' : '（无中文提示）') }),
       !isListen && q.type === 'word' && q.noMeaning ? el('div', { class: 'qi-hint', style: 'color:var(--warn)', text: '仅凭发音拼写，无中文提示' }) : null,
       el('div', { class: 'btn-row', style: 'justify-content:center;margin-top:8px' }, [
         el('button', { class: 'btn soft sm', onclick: function () {
@@ -1922,12 +1966,13 @@
     screen.appendChild(el('div', { style: 'margin-top:12px' }, [input]));
 
     if (!answered) {
-      var submit = function () {
-        var wrote = input.value;
-        if (!String(wrote).trim()) { toast('先写下答案'); return; }
-        var res = grader.judgeTyped(wrote, q.answer);
-        if (s.retryPass) s.retryAnswers[s.retryIndex] = { wrote: wrote, correct: res.correct };
-        else s.answers[s.qIndex] = { wrote: wrote, correct: res.correct };
+      // Records one verdict for the current question and settles the re-render.
+      // Shared by judging and by giving up, so the two paths cannot drift apart.
+      var commit = function (wrote, res, extra) {
+        var record = { wrote: wrote, correct: res.correct };
+        if (extra) Object.keys(extra).forEach(function (k) { record[k] = extra[k]; });
+        if (s.retryPass) s.retryAnswers[s.retryIndex] = record;
+        else s.answers[s.qIndex] = record;
         // Record the answer before re-rendering: if the app dies right after
         // this judgement, the resume must not ask the same question again.
         persistSession();
@@ -1937,16 +1982,38 @@
           if (next) next.focus();
         }, 30);
       };
+      var submit = function () {
+        var wrote = input.value;
+        if (!String(wrote).trim()) { toast('先写下答案'); return; }
+        var res = grader.judgeTyped(wrote, q.answer);
+        commit(wrote, res, res.lenient ? { lenient: res.lenient } : null);
+      };
+      // Not knowing a word is a normal outcome, and forcing a guess wasted the
+      // learner's time and put a meaningless string into the wrong-word book.
+      // Giving up counts as wrong (so it still schedules a review) but records
+      // that nothing was attempted, and reveals the answer immediately.
+      var giveUp = function () {
+        commit('', { correct: false }, { gaveUp: true });
+      };
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
       screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:10px' }, [
-        el('button', { class: 'btn block', text: '判分', onclick: submit })
+        el('button', { class: 'btn grow', text: '判分', onclick: submit }),
+        el('button', { class: 'btn ghost', text: '不会，看答案', onclick: giveUp })
       ]));
       setTimeout(function () { try { input.focus(); } catch (e) { } }, 60);
     } else {
       var ok = answered.correct;
-      screen.appendChild(el('div', { class: 'judge ' + (ok ? 'ok' : 'err'), text: ok ? '✅ 正确' : '❌ 错误' }));
+      var label = ok
+        ? (answered.lenient ? '✅ 正确（空格/标点不判错）' : '✅ 正确')
+        : (answered.gaveUp ? '⏭ 已跳过' : '❌ 错误');
+      screen.appendChild(el('div', { class: 'judge ' + (ok ? 'ok' : 'err'), text: label }));
       if (!ok) {
-        screen.appendChild(el('div', { class: 'center small muted', text: '正确答案：' }));
+        // Seeing what was actually typed is what makes a wrong answer teach
+        // something: "you wrote affect health, the answer is affect health" is
+        // only useful if you can see your own string next to it.
+        screen.appendChild(el('div', { class: 'center tiny muted', style: 'margin-top:6px',
+          text: '你写：' + (answered.wrote ? answered.wrote : '（未作答）') }));
+        screen.appendChild(el('div', { class: 'center small muted', style: 'margin-top:6px', text: '正确答案：' }));
         screen.appendChild(el('div', { class: 'qi', style: 'color:var(--ok)', text: q.answer }));
       }
       var isLast = idx === Q.length - 1;
@@ -2006,7 +2073,12 @@
     s.retryAnswers = [];
     s.retryIndex = 0;
     s.firstPass = allResults;
-    s.mode = 'type'; // reuse the typed renderer; it reads the retry queue
+    // Keep the mode the user chose. Forcing 'type' meant a listen-mode learner
+    // was suddenly shown Chinese prompts on every retry, i.e. a different
+    // exercise than the one they were doing. Handwriting is the exception: a
+    // retry would need a fresh photo for one or two words, which is not worth
+    // the round trip, so it falls back to typing.
+    if (s.mode !== 'listen') s.mode = 'type';
     navigate('dictate');
     prefetchDictation(s.retryQuestions, 0);
   }

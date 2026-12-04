@@ -116,15 +116,37 @@
   }
 
   /**
-   * Builds the dictation queue. Every card contributes one question; up to 7
-   * cards with collocations become phrase questions (at least 6 when possible).
+   * Splits a collocation line into English and Chinese halves, keeping only the
+   * pairs that have BOTH.
+   *
+   * A collocation without a Chinese gloss cannot be a dictation question. The
+   * Chinese is the cue that tells the learner which phrase is meant; with no cue
+   * the card would show only "write the English phrase" and a speaker, which is
+   * indistinguishable from a broken screen. Empty-gloss lines are real data —
+   * CSV columns without Chinese, hand-edited entries, older wordlists — so they
+   * are dropped here rather than rendered as a blank prompt.
+   */
+  function usablePhrases(collo) {
+    return (collo || []).map(function (line) {
+      return requireSplit(line);
+    }).filter(function (p) {
+      return !!p.en && !!p.zh;
+    });
+  }
+
+  /**
+   * Builds the dictation queue. Every card contributes one question; cards with
+   * dictatable collocations become phrase questions (up to 7), the rest become
+   * word questions.
    */
   function buildDictation(cards, opts) {
     opts = opts || {};
     var seed = opts.seed == null ? 11 : opts.seed;
     // Defensive: no-meaning cards are never dictated, regardless of the caller.
     cards = cards.filter(function (c) { return !!String(c.zh || '').trim(); });
-    var withPhrase = cards.filter(function (c) { return (c.collo || []).length > 0; });
+    // A card only offers a phrase question when at least one collocation has a
+    // Chinese gloss to serve as the prompt.
+    var withPhrase = cards.filter(function (c) { return usablePhrases(c.collo).length > 0; });
     var shuffledPhrase = shuffle(withPhrase, seed);
     var target = Math.min(DICTATION_PHRASE_TARGET, shuffledPhrase.length);
     if (shuffledPhrase.length >= DICTATION_PHRASE_MIN && target < DICTATION_PHRASE_MIN) {
@@ -142,9 +164,8 @@
     cards.forEach(function (c) {
       if (chosen[c.key]) {
         var pick = phrasePicks.filter(function (p) { return p.key === c.key; })[0];
-        var list = pick.collo.slice();
-        var phrase = list[Math.floor((seed + list.length) % list.length)];
-        var split = requireSplit(phrase);
+        var list = usablePhrases(pick.collo);
+        var split = list[Math.floor((seed + list.length) % list.length)];
         questions.push({
           type: 'phrase',
           key: c.key,
@@ -152,7 +173,7 @@
           ownerKey: c.key,
           prompt: split.zh,
           answer: split.en,
-          rawPhrase: phrase,
+          rawPhrase: split.en + ' ' + split.zh,
           noMeaning: false
         });
       } else {
@@ -185,18 +206,28 @@
     };
   }
 
-  /** Builds a temporary phrase dictation from hand-picked collocations. */
+  /**
+   * Builds a temporary phrase dictation from hand-picked collocations.
+   *
+   * Only phrases with both halves survive: the Chinese is the prompt, and a
+   * prompt-less phrase would render as an empty card (see usablePhrases).
+   */
   function buildTempPhraseQuiz(phrases, seed) {
-    return shuffle(phrases.map(function (p) {
+    var usable = phrases.map(function (p) {
       var split = requireSplit(p.raw || p.en);
+      return { p: p, split: split };
+    }).filter(function (x) {
+      return !!x.split.en && !!x.split.zh;
+    });
+    return shuffle(usable.map(function (x) {
       return {
         type: 'phrase',
-        key: p.id,
-        owner: p.owner,
-        ownerKey: p.ownerKey,
-        prompt: split.zh,
-        answer: split.en,
-        rawPhrase: p.raw,
+        key: x.p.id,
+        owner: x.p.owner,
+        ownerKey: x.p.ownerKey,
+        prompt: x.split.zh,
+        answer: x.split.en,
+        rawPhrase: x.p.raw,
         temp: true
       };
     }), seed == null ? 13 : seed);

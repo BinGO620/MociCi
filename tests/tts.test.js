@@ -103,7 +103,12 @@ test('app: online TTS never blocks (system voice speaks first)', () => {
 
 test('app: next question is prefetched after advancing', () => {
   assert.ok(APP.includes('prefetchWord('));
-  assert.ok(APP.includes("s.mode = 'type'; // reuse the typed renderer"));
+  // Retry reuses the renderer through the retry queue (retryPass/retryQuestions),
+  // not by forcing a mode: forcing 'type' used to drag a listen-mode learner back
+  // into Chinese prompts on every retry.
+  const fn = APP.slice(APP.indexOf('function startRetry'), APP.indexOf('function applySessionResults'));
+  assert.ok(/retryPass = true/.test(fn), 'a retry pass must be flagged');
+  assert.ok(/retryQuestions/.test(fn), 'and must carry its own queue');
 });
 
 test('app: card flip fires audio before the re-render', () => {

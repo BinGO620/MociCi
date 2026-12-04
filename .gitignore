@@ -27,3 +27,6 @@ Thumbs.db
 # 安装包改由 GitHub Releases 分发；仓库只保留校验和与说明
 dist/archive/**/*.apk
 dist/archive/**/*.idsig
+
+# 本工具的本地计划文件
+.zcode/

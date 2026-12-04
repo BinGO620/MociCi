@@ -1,8 +1,8 @@
 MociCi build manifest
-built: 2026-12-02T22:57:12+08:00
-versionCode: 22
-versionName: 0.9.21-pre
+built: 2026-12-04T10:50:31+08:00
+versionCode: 23
+versionName: 0.9.22-pre
 stage: pre-release
-artifact: dist/MociCi-0.9.21-pre.apk
-sha256: 1f24e2e83ad29e6017fede98537256e8a3f4858b61a0ef2cddf1f9a41452e14a
+artifact: dist/MociCi-0.9.22-pre.apk
+sha256: a61ae697e0106b8dd50b1b6159430470a47f3ae8035163f89439e213650c21c3
 qaBuild: 0

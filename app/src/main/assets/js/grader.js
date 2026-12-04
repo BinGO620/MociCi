@@ -25,10 +25,38 @@
     return t;
   }
 
+  /**
+   * Dictation judging.
+   *
+   * Strict equality after normalisation is the rule. One allowance is added: a
+   * stray sentence mark at either end ("take into account." typed with a full
+   * stop from the keyboard's sentence auto-capitalisation) is not a vocabulary
+   * error and should not fail the answer.
+   *
+   * Whitespace is deliberately NOT forgiven. English has real minimal pairs that
+   * differ only by a space — in to / into, a lot / alot, some time / sometime —
+   * so a space-insensitive comparison would mark genuinely wrong answers right.
+   * Apostrophes and hyphens stay significant for the same reason (its vs it's,
+   * wellknown vs well-known).
+   */
   function judgeTyped(input, answer) {
     var a = normalizeAnswer(input);
     var b = normalizeAnswer(answer);
-    return { correct: a.length > 0 && a === b, normalized: a, expected: b };
+    if (!a.length) return { correct: false, normalized: a, expected: b };
+    if (a === b) return { correct: true, normalized: a, expected: b };
+    var at = trimSentenceMarks(a);
+    var bt = trimSentenceMarks(b);
+    if (at.length && at === bt) {
+      return { correct: true, normalized: a, expected: b, lenient: 'punctuation' };
+    }
+    return { correct: false, normalized: a, expected: b };
+  }
+
+  /** Drops sentence punctuation from both ends only, never from the inside. */
+  function trimSentenceMarks(s) {
+    return String(s || '')
+      .replace(/^[\s.,;:!?()[\]{}…、。，；：！？]+/, '')
+      .replace(/[\s.,;:!?()[\]{}…、。，；：！？]+$/, '');
   }
 
   function lettersOnly(s) {
