@@ -330,7 +330,17 @@ details.fold[open] > summary::before{transform:rotate(90deg)}
   background:var(--card);border:0;border-radius:20px;padding:26px 18px;
   box-shadow:0 1px 2px rgba(16,24,40,.04);text-align:center;
   display:flex;flex-direction:column;justify-content:center;gap:6px;
+  /* Swipe-to-navigate lives on this element. `pan-y` keeps vertical scrolling
+     working for a tall card (long meaning, several collocations) while telling
+     the WebView not to interpret a horizontal drag as a page pan — which would
+     otherwise also arm the system edge-back gesture at the screen margins.
+     `manipulation` additionally suppresses double-tap zoom on the card. */
+  touch-action:pan-y manipulation;
+  -webkit-user-select:none;user-select:none;
 }
+/* Give the card an affordance: it is a control now, not a static panel. */
+.study-card.flipped{box-shadow:0 1px 2px rgba(16,24,40,.04),inset 0 0 0 1px var(--line)}
+.study-card:active{box-shadow:0 2px 6px rgba(16,24,40,.07)}
 /* The word is the whole point of the card: make it dominant and let long
    entries wrap instead of shrinking. */
 .study-card .word{

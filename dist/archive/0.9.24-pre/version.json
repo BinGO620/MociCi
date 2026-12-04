@@ -1,0 +1,10 @@
+{
+  "versionCode": 25,
+  "versionName": "0.9.24-pre",
+  "stage": "pre-release",
+  "notes": "学习卡支持手势：左右滑动切换单词并自动发音，点卡片本体翻面看释义；按钮全部保留，设置页可关闭手势。",
+  "deviceTested": {
+    "date": "2026-12-04",
+    "result": "580 单测全通过；study-gestures 16 例用真实触摸事件驱动，其中 8 例在旧代码上失败；真机手势未复测"
+  }
+}

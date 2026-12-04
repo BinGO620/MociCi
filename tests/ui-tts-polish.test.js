@@ -94,11 +94,16 @@ test('tts latency: the study card prefetches before the user taps', () => {
 });
 
 test('tts latency: moving between cards keeps the next words warm', () => {
+  // Advancing is shared by the button and the swipe, so the prefetch lives in the
+  // shared helper rather than in the button handler.
   const next = APP.indexOf("text: s.index === total - 1 ? '进入听写' : '下一张'");
   assert.ok(next > 0, 'the next-card button must exist');
-  const handler = APP.slice(next, next + 700);
-  assert.ok(/prefetchStudyCards\(s\.cards, s\.index\)/.test(handler),
+  assert.ok(/goTo\(s\.index \+ 1\)/.test(APP), 'the button must go through the shared helper');
+  const fn = jsFn(APP, 'goTo');
+  assert.ok(/prefetchStudyCards\(s\.cards, s\.index\)/.test(fn),
     'advancing must prefetch the cards now ahead of the user');
+  assert.ok(/speak\(s\.cards\[s\.index\]\.en\)/.test(fn),
+    'and speak the new word, which is what a swipe is for');
 });
 
 test('tts latency: prefetching covers several cards ahead plus collocations', () => {

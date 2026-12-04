@@ -43,6 +43,10 @@
     // the Java side declares a primitive float, which rejects undefined.
     speechAccent: 'us',
     autoSpeak: true,
+    // Swipe / tap-to-flip on the study card. On by default: the buttons stay, so
+    // this only adds a faster path for people who expect a phone to work this
+    // way. Can be switched off for accidental touches or screen-reader use.
+    studyGestures: true,
     // 'human' = recorded audio fetched once and cached; 'system' = device TTS.
     voiceSource: 'human',
     onlineTts: '',
@@ -528,6 +532,7 @@
     state.settings = store.loadSettings();
     state.speechRate = Number(state.settings.speechRate) || 1.0;
     state.autoSpeak = state.settings.autoSpeak !== false;
+    state.studyGestures = state.settings.studyGestures !== false;
     state.voiceSource = state.settings.voiceSource || 'human';
     state.onlineTts = state.settings.onlineTts || '';
     state.speechAccent = state.settings.ttsAccent === 'uk' ? 'uk' : 'us';
@@ -1678,6 +1683,135 @@
     container.appendChild(block);
   }
 
+  /**
+   * Touch gestures for the study card: swipe to change word, tap to flip.
+   *
+   * The buttons stay (a gesture nobody can see is not discoverable, and they are
+   * the accessible path), but the card itself responds the way a phone user
+   * expects to use it.
+   *
+   * Three rules make this safe rather than accidental:
+   *
+   *  1. A swipe must be mostly horizontal AND longer than the tap slop. A thumb
+   *     scrolling the page or a slightly diagonal press on "翻面" must never walk
+   *     to another word.
+   *  2. Taps on buttons/inputs inside the card are excluded. The speaker sits in
+   *     the middle of the card; flipping whenever the user wants to hear the word
+   *     again would make both actions unusable.
+   *  3. Horizontal panning is disabled on the card via CSS `touch-action`, so the
+   *     WebView does not treat the drag as a page pan or an edge-back gesture.
+   */
+  var SWIPE_MIN_X = 46;      // px of horizontal travel to count as a swipe
+  // A swipe must be within ~33° of horizontal. Looser than that and a diagonal
+  // flick while reaching for the speaker starts turning pages.
+  var SWIPE_MAX_TILT = 0.65; // |dy| may not exceed 0.65 × |dx|
+  var TAP_MAX_MOVE = 9;      // px a touch may wander and still be a tap
+
+  /** True when the touch started on something interactive inside the card. */
+  function isInteractiveTarget(node) {
+    var n = node;
+    var guard = 0;
+    while (n && guard++ < 12) {
+      var tag = String(n.tagName || '').toUpperCase();
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' ||
+          tag === 'SELECT' || tag === 'A') return true;
+      if (n.isContentEditable) return true;
+      n = n.parentNode;
+    }
+    return false;
+  }
+
+  /**
+   * Classifies one gesture. Pure function so the thresholds can be tested
+   * without a DOM: returns 'next', 'prev', 'tap' or null.
+   *
+   * Anything that is not a swipe is treated as a tap as long as it did not turn
+   * into a scroll. A finger is never perfectly still: requiring < 9px of travel
+   * made a normal press with a 20px wobble do nothing at all, which reads as a
+   * dead card. Only a drag that is clearly vertical (the page scrolling) or
+   * clearly diagonal (an ambiguous flick) is dropped.
+   */
+  function classifyGesture(dx, dy, moved) {
+    var ax = Math.abs(dx);
+    var ay = Math.abs(dy);
+    if (ax >= SWIPE_MIN_X && ax > ay * 1 / SWIPE_MAX_TILT) {
+      // Swipe left (dx < 0) = forward, swipe right = back. This matches the
+      // direction the card would physically travel.
+      return dx < 0 ? 'next' : 'prev';
+    }
+    // A deliberate vertical drag is the user scrolling the card's meaning.
+    if (ay > 24 && ay > ax) return null;
+    // A slanted flick is ambiguous: do not turn the page, but do not swallow the
+    // touch either — treat it as the tap the user most likely intended.
+    return 'tap';
+  }
+
+  /**
+   * Wires tap-to-flip and swipe-to-navigate onto a card element.
+   *
+   * `handlers` supplies the actions so the same wiring can drive the front and
+   * the back of the card, which have different affordances.
+   */
+  function bindCardGestures(cardEl, handlers, enabled) {
+    var startX = 0, startY = 0, tracking = false, fromInteractive = false;
+
+    // The switch exists for accidental touches and screen readers. When it is
+    // off the card is inert again, and the buttons below it are the only path —
+    // which is exactly the behaviour earlier versions had.
+    if (enabled === false) {
+      cardEl.className = cardEl.className.replace(/\s*gesture-on/g, '');
+      return;
+    }
+    cardEl.className += ' gesture-on';
+
+    function onStart(e) {
+      var t = (e.touches && e.touches[0]) || e;
+      if (!t) return;
+      startX = t.clientX; startY = t.clientY;
+      tracking = true;
+      fromInteractive = isInteractiveTarget(e.target);
+    }
+
+    function onMove(e) {
+      if (!tracking) return;
+      var t = (e.touches && e.touches[0]) || e;
+      if (!t) return;
+      // A clearly vertical drag is the user scrolling a long card; stop treating
+      // it as a gesture so the page scrolls normally.
+      if (Math.abs(t.clientY - startY) > 24 &&
+          Math.abs(t.clientY - startY) > Math.abs(t.clientX - startX)) {
+        tracking = false;
+      }
+    }
+
+    function onEnd(e) {
+      if (!tracking) return;
+      tracking = false;
+      var t = (e.changedTouches && e.changedTouches[0]) || e;
+      if (!t) return;
+      var dx = t.clientX - startX;
+      var dy = t.clientY - startY;
+      var moved = Math.sqrt(dx * dx + dy * dy);
+      var kind = classifyGesture(dx, dy, moved);
+      // A tap on the speaker (or any control) belongs to that control only.
+      if (kind === 'tap' && fromInteractive) return;
+      if (kind === 'next' && handlers.onNext) handlers.onNext();
+      else if (kind === 'prev' && handlers.onPrev) handlers.onPrev();
+      else if (kind === 'tap' && handlers.onTap) handlers.onTap();
+    }
+
+    cardEl.addEventListener('touchstart', onStart, { passive: true });
+    cardEl.addEventListener('touchmove', onMove, { passive: true });
+    cardEl.addEventListener('touchend', onEnd);
+    cardEl.addEventListener('touchcancel', function () { tracking = false; });
+    // Desktop/browser QA has no touch events; a click stands in for the tap so
+    // the flip is still reachable there. Swipes remain touch-only.
+    cardEl.addEventListener('click', function (e) {
+      if (fromInteractive || isInteractiveTarget(e.target)) return;
+      if (handlers.onTap) handlers.onTap();
+    });
+  }
+
   function screenStudy() {
     var s = state.session;
     var screen = el('div', { class: 'screen narrow' });
@@ -1713,21 +1847,23 @@
     var bar = el('div', { class: 'progressbar' }, [el('i', { style: 'width:' + Math.round(((s.index + 1) / total) * 100) + '%' })]);
     screen.appendChild(bar);
 
-    var cardEl = el('div', { class: 'study-card', style: 'margin-top:14px' }, [
+    var cardEl = el('div', { class: 'study-card' + (s.flipped ? ' flipped' : ''), style: 'margin-top:14px' }, [
       el('div', { class: 'chips', style: 'justify-content:center;margin:0' }, [
         el('span', { class: 'badge ' + (card.isNew ? 'new' : 'rev'), text: card.isNew ? '新' : '复' }),
         card.phonetic ? el('span', { class: 'phon', text: '/' + card.phonetic + '/' }) : null
       ]),
       el('div', { class: 'word', text: card.en }),
-      el('button', { class: 'speak', style: 'margin:6px auto 0', onclick: function () { speak(card.en); } }, [svgIcon('speak')])
+      el('button', { class: 'speak', style: 'margin:6px auto 0', onclick: function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        speak(card.en);
+      } }, [svgIcon('speak')])
     ]);
 
     if (s.flipped) {
       cardEl.appendChild(el('div', { class: 'divider' }));
       // Meanings are grouped by part of speech and rendered on their own line.
-      // The old layout printed card.pos on a separate line and card.zh verbatim
-      // below it, so "v." stood alone while the noun sense ("n. 益处") stayed
-      // glued to the verb line — the two never lined up.
+      // The old layout printed card.pos and card.zh verbatim below it, so "v."
+      // stood alone while the noun sense stayed glued to the verb line.
       appendMeaningBlock(cardEl, card.pos, card.zh);
       if (card.collo.length) {
         var list = el('div', { class: 'collo' });
@@ -1735,47 +1871,76 @@
           var split = selector.splitPhrase(c);
           list.appendChild(el('div', { class: 'split', style: 'margin-top:4px' }, [
             el('div', { class: 'grow', text: c }),
-            el('button', { class: 'speak sm', onclick: function () { speak(split.en); } }, [svgIcon('speak')])
+            el('button', { class: 'speak sm', onclick: function (e) {
+              if (e && e.stopPropagation) e.stopPropagation();
+              speak(split.en);
+            } }, [svgIcon('speak')])
           ]));
         });
         cardEl.appendChild(list);
       }
     }
 
+    /* ---- the three study actions, shared by gestures and buttons ---- */
+
+    function flipTo(next) {
+      // Flip FIRST, then speak: the meaning should appear under the thumb without
+      // waiting for audio to start, and speak() is async anyway.
+      s.flipped = !!next;
+      persistSession();
+      render();
+    }
+
+    function goTo(nextIndex) {
+      if (nextIndex < 0 || nextIndex >= total) {
+        // At either end a swipe does nothing. Saying so is better than pretending
+        // the gesture was never detected.
+        toast(nextIndex < 0 ? '已经是第一个' : '已经是最后一个');
+        return;
+      }
+      s.index = nextIndex;
+      s.flipped = false;     // a new word always starts on its front
+      persistSession();
+      render();
+      prefetchStudyCards(s.cards, s.index);
+      if (state.autoSpeak) speak(s.cards[s.index].en);
+    }
+
+    bindCardGestures(cardEl, {
+      onTap: function () { flipTo(!s.flipped); },
+      onNext: function () { goTo(s.index + 1); },
+      onPrev: function () { goTo(s.index - 1); }
+    }, state.studyGestures);
+
     screen.appendChild(cardEl);
 
+    // The buttons remain: a gesture nobody can see is not discoverable, and they
+    // are the only path when a finger is unavailable.
     if (!s.flipped) {
       screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:14px' }, [
         el('button', { class: 'btn block', text: '翻面看释义', onclick: function () {
           // Fire before the re-render so audio starts while the card is still
           // visually turning over (parallel, not sequential).
           if (state.autoSpeak) speak(card.en);
-          s.flipped = true;
-          persistSession();
-          render();
+          flipTo(true);
         } })
       ]));
+      if (state.studyGestures) {
+        screen.appendChild(el('div', { class: 'hint center', text: '点卡片翻面 · 左右滑动换词' }));
+      }
     } else {
       screen.appendChild(el('div', { class: 'btn-row', style: 'margin-top:14px' }, [
         el('button', { class: 'btn ghost', text: '上一张', disabled: s.index === 0 ? '' : null, onclick: function () {
-          if (s.index > 0) {
-            s.index--; s.flipped = false;
-            persistSession();
-            render();
-            prefetchStudyCards(s.cards, s.index);
-          }
+          goTo(s.index - 1);
         } }),
         el('button', { class: 'btn', text: s.index === total - 1 ? '进入听写' : '下一张', onclick: function () {
           if (s.index === total - 1) { startDictation(); return; }
-          s.index++;
-          s.flipped = false;
-          persistSession();
-          render();
-          // Keep the next few words warm so their taps stay instant.
-          prefetchStudyCards(s.cards, s.index);
-          if (state.autoSpeak) speak(s.cards[s.index].en);
+          goTo(s.index + 1);
         } })
       ]));
+      if (state.studyGestures) {
+        screen.appendChild(el('div', { class: 'hint center', text: '左右滑动换词' }));
+      }
     }
     return screen;
   }
@@ -3241,6 +3406,11 @@
     ]);
     var auto = el('input', { type: 'checkbox', checked: state.autoSpeak });
     auto.addEventListener('change', function () { saveSettings({ autoSpeak: auto.checked }); });
+    var swipeOn = el('input', { type: 'checkbox', checked: state.studyGestures });
+    swipeOn.addEventListener('change', function () {
+      saveSettings({ studyGestures: swipeOn.checked });
+      render();
+    });
     var voiceSource = el('div', { class: 'chips' }, [
       el('button', { class: 'chip' + (state.voiceSource !== 'system' ? ' on' : ''), text: '真人发音（默认）', onclick: function () { saveSettings({ voiceSource: 'human' }); render(); } }),
       el('button', { class: 'chip' + (state.voiceSource === 'system' ? ' on' : ''), text: '系统 TTS', onclick: function () { saveSettings({ voiceSource: 'system' }); render(); } })
@@ -3276,6 +3446,10 @@
       ]),
       el('label', { class: 'field' }, [el('span', { text: '语速 ' + state.speechRate }), rate]),
       el('label', { class: 'checkline' }, [auto, el('div', { class: 'body' }, [el('div', { class: 'small', text: '学习卡翻面自动发音' })])]),
+      el('label', { class: 'checkline' }, [swipeOn, el('div', { class: 'body' }, [
+        el('div', { class: 'small', text: '学习卡手势：左右滑动换词、点卡片翻面' }),
+        el('div', { class: 'tiny muted', text: '关掉后只能用下方按钮，适合误触频繁或使用读屏时。' })
+      ])]),
       el('div', { class: 'tiny muted', style: 'margin-top:8px', text:
         '真人发音：第一次听到某个词时用系统语音先出声，同时后台下载真人录音并缓存；' +
         '之后同一个词直接播放本地录音，断网也能听。' }),

@@ -112,7 +112,14 @@ test('app: next question is prefetched after advancing', () => {
 });
 
 test('app: card flip fires audio before the re-render', () => {
+  // The flip button speaks first, then flips (which re-renders). The audio should
+  // start while the card is still visually turning over rather than after.
   const idx = APP.indexOf('翻面看释义');
+  assert.ok(idx > 0, 'the flip button must exist');
   const block = APP.slice(idx, idx + 420);
-  assert.ok(block.indexOf('speak(card.en)') < block.indexOf('render()'), 'speak must precede render');
+  const speakAt = block.indexOf('speak(card.en)');
+  const flipAt = block.indexOf('flipTo(true)');
+  assert.ok(speakAt >= 0, 'the button must speak the word');
+  assert.ok(flipAt > 0, 'and then flip');
+  assert.ok(speakAt < flipAt, 'speak must precede the flip that re-renders');
 });

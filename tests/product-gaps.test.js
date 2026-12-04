@@ -54,11 +54,15 @@ test('session: every position change is saved before the re-render', () => {
   const calls = APP.match(/persistSession\(\);/g) || [];
   assert.ok(calls.length >= 5, 'expected a save at each step, found ' + calls.length);
   // Saving after render() would leave a window where the UI advanced but disk
-  // did not.
-  const flip = APP.indexOf('s.flipped = true;');
-  const afterFlip = APP.slice(flip, flip + 200);
-  assert.ok(afterFlip.indexOf('persistSession') < afterFlip.indexOf('render()'),
-    'the save must happen before the re-render');
+  // did not. Flip and card-change now go through flipTo/goTo so the gesture path
+  // and the button path cannot drift apart, so the ordering lives in them.
+  ['flipTo', 'goTo'].forEach(name => {
+    const fn = jsFn(APP, name);
+    const saveAt = fn.indexOf('persistSession()');
+    const renderAt = fn.indexOf('render()');
+    assert.ok(saveAt > 0, name + ' must persist the new position');
+    assert.ok(saveAt < renderAt, name + ' must save before it re-renders');
+  });
 });
 
 test('session: an explicitly finished round is not offered again', () => {
