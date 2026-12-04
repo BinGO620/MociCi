@@ -200,7 +200,10 @@ input.input[type=range]::-moz-range-thumb{
 /* Home summary: three numbers, no boxes. The figures carry the hierarchy; a
    hairline between them is enough separation and keeps the screen calm. */
 .stat-grid{
-  display:grid;grid-template-columns:repeat(3,1fr);
+  /* Four buckets that partition the wordbook, so the row is a progress report
+     rather than three unrelated figures. auto-fit keeps it on one line at any
+     width without a hard-coded column count. */
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));
   gap:0;margin:4px 0 22px;
 }
 .stat{padding:2px 0;position:relative}

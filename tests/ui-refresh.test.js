@@ -65,11 +65,21 @@ test('ui: the home summary is typographic, not three boxes', () => {
   assert.ok(/26px/.test(CSS), 'the figures carry the hierarchy through size');
 });
 
-test('ui: the filter strip is one scrollable row', () => {
-  assert.ok(/\.chips\.scroll\{/.test(CSS), 'a scroll variant must exist');
-  assert.ok(/flex-wrap:nowrap/.test(CSS), 'six scopes wrapped and left an orphan chip');
-  assert.ok(/overflow-x:auto/.test(CSS));
-  assert.ok(/chips scroll/.test(APP), 'the home filters must use it');
+test('ui: bucket filters are not a hidden scrolling strip on the home screen', () => {
+  // These pills used to live on the home screen in one horizontally-scrolling
+  // row. The active one could be scrolled out of view while the page studied a
+  // subset of the book — reported as: a 100-word book showing "本次可学 6 张卡"
+  // with "全部" appearing to be the selected filter.
+  //
+  // Filtering by bucket is a browsing job, so it lives on the wordbook page now:
+  // the row wraps, and every pill carries its own count.
+  const home = /function renderHome[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(!/chips scroll/.test(home), 'the home screen must not host the scope strip');
+  assert.ok(!/state\.scope/.test(APP), 'the hidden scope state must be gone entirely');
+
+  const book = /function renderBook[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(/'错词'/.test(book), 'the bucket filters must still exist somewhere');
+  assert.ok(/bookFilter/.test(book), 'and drive the wordbook list');
 });
 
 test('ui: the study card sizes to its content', () => {

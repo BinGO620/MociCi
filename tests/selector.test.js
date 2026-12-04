@@ -42,13 +42,17 @@ test('selector: due order is oldest first before selection', () => {
   assert.ok(names.includes('early') && names.includes('late'));
 });
 
-test('selector: short review side filled by new words', () => {
+test('selector: a review shortfall is not padded with extra new words', () => {
+  // This used to assert the opposite. Padding was a real defect: with one due
+  // word and twenty new ones, newPerDay=7 produced a 15-card group of 14 new
+  // words — double the pace, and the home screen's "days to finish" estimate
+  // halved. Unmet review slots are now filled from already-seen words only.
   const spec = [dueWord('only', -DAY)];
   for (let i = 0; i < 20; i++) spec.push({ en: 'n' + i });
   const b = makeBook(spec);
   const cards = SEL.selectLearnGroup(b, { now: T0, seed: 5 });
-  assert.equal(cards.length, 15);
-  assert.ok(cards.filter(c => c.isNew).length >= 7);
+  assert.equal(cards.filter(c => c.isNew).length, 7, 'new words stay at the daily cap');
+  assert.equal(cards.length, 8, 'one due + seven new, and nothing else to review');
 });
 
 test('selector: short new side filled by due words', () => {
@@ -195,12 +199,15 @@ test('shuffle: does not mutate the input array', () => {
   assert.deepEqual(input, copy);
 });
 
-test('selector: dailyGoal controls the group size', () => {
+test('selector: dailyGoal sets the target group size, newPerDay caps new words', () => {
   const b = makeBook([
     { en: 'one' }, { en: 'two' }, { en: 'three' }, { en: 'four' }, { en: 'five' },
     { en: 'six' }, { en: 'seven' }, { en: 'eight' }, { en: 'nine' }, { en: 'ten' }
   ]);
-  assert.equal(SEL.selectLearnGroup(b, { now: T0, groupSize: 5, newPerDay: 3, seed: 1 }).length, 5);
+  // All ten are new, so the card count is limited by the daily new-word cap, not
+  // by groupSize: newPerDay is a promise about pace, and padding a group past it
+  // with unfamiliar words breaks that promise.
+  assert.equal(SEL.selectLearnGroup(b, { now: T0, groupSize: 5, newPerDay: 3, seed: 1 }).length, 3);
   assert.equal(SEL.selectLearnGroup(b, { now: T0, groupSize: 30, newPerDay: 10, seed: 1 }).length, 10);
 });
 

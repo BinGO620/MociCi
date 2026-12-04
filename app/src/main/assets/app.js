@@ -30,7 +30,6 @@
 
   var state = {
     tab: 'home',
-    scope: 'all',
     // How many wordbook rows are currently rendered. Reset on filter change so a
     // new filter always starts from the first page.
     bookShown: 0,
@@ -768,58 +767,68 @@
       return;
     }
 
-    var due = 0, mastered = 0, learning = 0, wrong = 0;
+    // One number per bucket, all four always present. The old trio mixed two
+    // dimensions: "已掌握" is a bucket, "今日到期" is a scheduling fact, "错词" is a
+    // tag — so the row could read 0 / 0 / 6 with 100 words in the book and tell
+    // the user nothing actionable. These four add up to the word count, which is
+    // the property that makes a summary row trustworthy.
+    var notSeen = 0, dueCount = 0, mastered = 0, wrong = 0;
     words.forEach(function (k) {
       var w = book.words[k];
-      if (sm2.isDue(w.progress, now)) due++;
+      if (sm2.isNew(w.progress)) notSeen++;
+      else if (sm2.isDue(w.progress, now)) dueCount++;
       if (sm2.isMastered(w.progress)) mastered++;
-      else if (sm2.isLearning(w.progress)) learning++;
       if ((w.tags || []).length) wrong++;
     });
 
-    screen.appendChild(topbar('默词', '已掌握 ' + mastered + ' / ' + words.length + ' 词', true));
+    screen.appendChild(topbar('默词', words.length + ' 词 · 已掌握 ' + mastered, true));
 
-    // The subtitle already carries the "x / total", so each cell shows one figure
-    // and one plain label. Previously the middle cell read "已掌握 · / 4", which
-    // looked like a typo.
     var stats = el('div', { class: 'stat-grid' }, [
-      stat('已掌握', mastered),
-      stat('今日到期', due),
-      stat('错词', wrong)
+      stat('待复习', dueCount),
+      stat('新词', notSeen),
+      stat('错词', wrong),
+      stat('已掌握', mastered)
     ]);
     screen.appendChild(stats);
+    // "Mastered" counts a word as learned only after four correct reviews spanning
+    // 45+ days. Nobody can guess that from a 0, so the number on its own reads as
+    // broken. One line explains it at the moment it matters.
+    if (mastered === 0 && (dueCount + notSeen) > 0) {
+      screen.appendChild(el('div', { class: 'tiny muted', style: 'margin:-14px 0 16px', text:
+        '已掌握 = 连续答对 4 次且间隔超过 45 天，是学完的标志，不是当天答对就算。' }));
+    }
     var resume = resumeBanner();
     if (resume) screen.appendChild(resume);
 
-    var scopes = [['all', '全部'], ['due', '今日到期'], ['new', '新词'], ['learning', '学习中'], ['mastered', '已掌握'], ['wrong', '错词']];
-    var chips = el('div', { class: 'chips scroll' });
-    scopes.forEach(function (s) {
-      chips.appendChild(el('button', {
-        class: 'chip' + (state.scope === s[0] ? ' on' : ''),
-        text: s[1],
-        onclick: function () { state.scope = s[0]; render(); }
-      }));
-    });
-    screen.appendChild(chips);
-
-    var pool = merger.searchWords(book, '', { bucket: state.scope === 'all' ? null : state.scope, now: now });
+    // No scope chips here any more. They were a hidden mode: six pills in one
+    // horizontally-scrolling row, so the selected one could sit off-screen while
+    // the page silently studied a 6-word subset. "All" is what a home screen's
+    // start button should mean; filtering by bucket is a browsing job and lives
+    // on the wordbook page.
     var settings = store.loadSettings();
     var groupSize = Number(settings.dailyGoal) || 15;
     var newPerDay = Number(settings.newPerDay);
     if (!isFinite(newPerDay)) newPerDay = 7;
     var preview = selector.selectLearnGroup(book, {
-      scope: state.scope, now: now, seed: now % 100000,
+      scope: 'all', now: now, seed: now % 100000,
       groupSize: groupSize, newPerDay: newPerDay
     });
-    var unseen = Math.max(0, words.length - mastered - learning);
+    var previewNew = preview.filter(function (c) { return c.isNew; }).length;
+    var unseen = notSeen;
     var daysToFinish = newPerDay > 0 && unseen > 0 ? Math.ceil(unseen / newPerDay) : null;
+
+    // Says what this round will actually contain, not a formula. "每组 15 张 /
+    // 新词 7" described the settings while the card could hold 6 cards, which is
+    // how it ended up contradicting itself on screen.
+    var mix = preview.length
+      ? (previewNew ? '本次 ' + preview.length + ' 张：新词 ' + previewNew +
+          ' + 复习 ' + (preview.length - previewNew) : '本次 ' + preview.length + ' 张：全部是复习')
+      : '当前没有可学的词';
     var info = el('div', { class: 'card pad' }, [
-      // The 🎴 emoji that sat here carried no information and was the only
-      // colourful element on an otherwise monochrome card, so it is gone.
-      el('div', { style: 'font-weight:650', text: '本次可学 ' + preview.length + ' 张卡（每组 ' + groupSize + ' 张 / 新词 ' + newPerDay + '）' }),
+      el('div', { style: 'font-weight:650', text: mix }),
       el('div', { class: 'muted small', style: 'margin-top:2px', text: daysToFinish == null
-        ? (unseen === 0 ? '没有新词了，当前是纯复习阶段；范围 ' + pool.length + ' 词' : '每日新词为 0，只复习不学新词；范围 ' + pool.length + ' 词')
-        : '按当前节奏约 ' + daysToFinish + ' 天学完剩余 ' + unseen + ' 个新词' }),
+        ? (unseen === 0 ? '新词已全部学过，接下来是纯复习' : '每日新词设为 0，只复习不学新词')
+        : '每日新词上限 ' + newPerDay + '，按当前节奏约 ' + daysToFinish + ' 天学完剩余 ' + unseen + ' 个新词' }),
       el('div', { class: 'btn-row', style: 'margin-top:16px' }, [
         el('button', {
           class: 'btn', text: preview.length ? '开始学习' : '没有可学的词',
@@ -841,8 +850,14 @@
 
     if (wrong) {
       screen.appendChild(el('div', { class: 'card pad', style: 'margin-top:12px' }, [
-        el('div', { style: 'font-weight:650', text: '📛 错词本' }),
-        el('div', { class: 'muted small', text: '拼写易错与词义混淆分类展示，可在词本页筛选。' })
+        el('div', { style: 'font-weight:650', text: '错词本 · ' + wrong + ' 词' }),
+        el('div', { class: 'muted small', style: 'margin-top:2px',
+          text: '拼写易错与词义混淆分类展示，可在词本页按「错词」筛选。' }),
+        el('button', { class: 'btn ghost sm', style: 'margin-top:10px', text: '查看错词', onclick: function () {
+          state.screenData.bookFilter = 'wrong';
+          state.bookShown = 0;
+          goTab('book');
+        } })
       ]));
     }
   }
@@ -1404,7 +1419,7 @@
       var newPerDay = Number(settings.newPerDay);
       if (!isFinite(newPerDay)) newPerDay = 7;
       var cards = selector.selectLearnGroup(store.loadBook(), {
-        scope: state.scope, now: Date.now(), seed: Date.now() % 100000,
+        scope: 'all', now: Date.now(), seed: Date.now() % 100000,
         groupSize: groupSize, newPerDay: newPerDay
       });
       if (!cards.length) return;
@@ -1470,7 +1485,9 @@
     try {
       store.saveSession({
         kind: s.mode === 'pick' || s.mode === 'type' || s.mode === 'hand' ? 'dictate' : 'study',
-        scope: state.scope,
+        // `scope` is still written for older builds reading the file, but nothing
+        // reads it back any more: rounds are always built from the whole book.
+        scope: 'all',
         cards: s.cards.map(function (c) { return c.key; }),
         index: s.index,
         flipped: s.flipped,
@@ -1541,7 +1558,9 @@
 
   /** Restores a saved round and jumps straight back into it. */
   function resumeSession(saved, cards) {
-    state.scope = saved.scope || 'all';
+    // A saved round is restored as-is: its card keys were chosen when it was
+    // started, so there is no scope to re-apply. Older saves carry a `scope`
+    // field; it is deliberately ignored rather than reinstated as hidden state.
     if (saved.kind === 'dictate') {
       state.session = {
         cards: cards,
@@ -1583,11 +1602,14 @@
     var groupSize = Number(settings.dailyGoal) || 15;
     var newPerDay = Number(settings.newPerDay);
     if (!isFinite(newPerDay)) newPerDay = 7;
+    // Always the whole book: the scheduler decides what is due, what is new and
+    // what to consolidate. There is no user-visible scope any more, so nothing
+    // can silently narrow a round to a handful of words.
     var cards = selector.selectLearnGroup(book, {
-      scope: state.scope, now: Date.now(), seed: Date.now() % 100000,
+      scope: 'all', now: Date.now(), seed: Date.now() % 100000,
       groupSize: groupSize, newPerDay: newPerDay
     });
-    if (!cards.length) { toast('当前范围没有可学的词'); return; }
+    if (!cards.length) { toast('当前没有可学的词'); return; }
     state.session = {
       cards: cards,
       index: 0,
@@ -2642,13 +2664,32 @@
     });
     screen.appendChild(input);
 
+    // Browsing filters live here rather than on the home screen, and each pill
+    // carries its own count. The home row that used to hold these scrolled
+    // horizontally, so the active filter could be off-screen while the page
+    // quietly studied a subset. A count makes the effect of a filter visible
+    // before it is tapped.
+    var counts = { all: words.length, new: 0, learning: 0, mastered: 0, wrong: 0 };
+    words.forEach(function (k) {
+      var w = book.words[k];
+      var b = sm2.bucket(w.progress);
+      if (counts[b] != null) counts[b]++;
+      if ((w.tags || []).length) counts.wrong++;
+    });
     var chips = el('div', { class: 'chips' });
     [['all', '全部'], ['new', '新词'], ['learning', '学习中'], ['mastered', '已掌握'], ['wrong', '错词']].forEach(function (f) {
-      chips.appendChild(el('button', { class: 'chip' + (filter === f[0] ? ' on' : ''), text: f[1], onclick: function () {
-        state.screenData.bookFilter = f[0];
-        state.bookShown = 0;   // a new filter starts from the first page
-        render();
-      } }));
+      var n = counts[f[0]];
+      chips.appendChild(el('button', {
+        class: 'chip' + (filter === f[0] ? ' on' : ''),
+        // A zero-count filter is still tappable — the empty state explains
+        // itself — but showing 0 up front saves the pointless tap.
+        text: f[1] + ' ' + n,
+        onclick: function () {
+          state.screenData.bookFilter = f[0];
+          state.bookShown = 0;   // a new filter starts from the first page
+          render();
+        }
+      }));
     });
     screen.appendChild(chips);
 

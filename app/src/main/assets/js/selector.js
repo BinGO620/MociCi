@@ -84,9 +84,16 @@
     }
 
     if (pickedNew.length < newTarget) take(due, newTarget, pickedNew);
-    // Reviews may borrow from the new pool, but never the reverse when the user
-    // explicitly set newPerDay to 0: that means a pure review session.
-    if (pickedReview.length < reviewTarget && newTarget > 0) take(fresh, reviewTarget, pickedReview);
+    // Reviews never borrow from the NEW pool. newPerDay is the number of new
+    // words a day, and the home screen quotes it as "每日新词上限 N" next to an
+    // estimate of how many days the book will take. Borrowing broke both: a day
+    // with no due reviews pulled eight extra new words, so newPerDay=7 produced
+    // 14-15, the estimate halved, and the user met far more unfamiliar words
+    // than they asked for.
+    //
+    // A short round is the honest result of a low daily-new setting. Unmet
+    // review slots are filled from words already seen (the `rest` pool below),
+    // which is real review — just not yet due.
     var cards;
     if (pickedReview.length + pickedNew.length < groupSize) {
       var fillers = [];
