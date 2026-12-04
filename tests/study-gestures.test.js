@@ -237,9 +237,11 @@ test('gesture: tapping the card flips it, and tapping again flips back', () => {
 test('gesture: tapping the speaker does not flip the card', () => {
   const ctx = boot();
   render(ctx.appRoot, ctx.app);
-  const speaker = qsa(wordCard(ctx.appRoot), 'button')[0];
-  assert.ok(speaker, 'the speaker button must exist inside the card');
-  tap(ctx.appRoot, { target: speaker });
+  // The pronunciation control is the floating dial now (role=button, not a
+  // <button>), and it sits inside the gesture stage.
+  const dial = qs(ctx.appRoot, '.study-dial');
+  assert.ok(dial, 'the dial must exist inside the stage');
+  tap(ctx.appRoot, { target: dial });
   assert.equal(ctx.app.state.session.flipped, false,
     'reaching for the pronunciation must not turn the card over');
 });
@@ -405,4 +407,68 @@ test('gesture: the whole stage is the surface, not just the card', () => {
   stage.fire('touchstart', { touches: [{ clientX: 200, clientY: 1200 }], target: stage });
   stage.fire('touchend', { changedTouches: [{ clientX: 200, clientY: 1201 }], target: stage });
   assert.equal(ctx.app.state.session.flipped, true, 'tapping the empty area must work');
+});
+
+/* ------------------------------------------------------------ the dial */
+
+test('dial: it shows progress as a ring and speaks when tapped', () => {
+  const ctx = boot();
+  const s = render(ctx.appRoot, ctx.app);
+  s.index = 4;            // card 5 of 3 is out of range; rebuild with 15
+  ctx.app.state.session.cards = ctx.app.state.session.cards.concat(
+    Array.from({ length: 12 }, (_, i) => ({
+      key: 'x' + i, en: 'extra' + i, phonetic: '', pos: 'v.', zh: '释义', collo: [], isNew: false, isReview: true
+    }))
+  );
+  ctx.app.state.session.index = 4;
+  ctx.app.render();
+
+  const dial = qs(ctx.appRoot, '.study-dial');
+  assert.ok(dial, 'the dial must be rendered');
+  assert.ok(/ring-fg/.test(dial.innerHTML), 'progress must be drawn as a ring');
+  assert.ok(/stroke-dasharray/.test(dial.innerHTML), 'with an arc length, not a fixed width');
+  assert.ok(/5<i>\/15/.test(dial.innerHTML), 'and the position is printed inside it');
+
+  ctx.spoken.length = 0;
+  const ttsBefore = ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length;
+  dial.fire('click', { target: dial });
+  // With no cached clip, speak() falls through to the native engine, so the proof
+  // of playback is a ttsSpeak call rather than an <audio> element.
+  const ttsAfter = ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length;
+  assert.ok(ttsAfter > ttsBefore || ctx.spoken.length > 0,
+    'tapping the dial must play the word');
+});
+
+test('dial: the arc grows with the position in the round', () => {
+  const ctx = boot();
+  const cards = Array.from({ length: 10 }, (_, i) => ({
+    key: 'w' + i, en: 'word' + i, phonetic: '', pos: 'v.', zh: '释义', collo: [], isNew: false, isReview: true
+  }));
+  function arcAt(index) {
+    ctx.app.state.session = { cards, index, flipped: false, mode: null, questions: null, qIndex: 0, answers: [] };
+    ctx.app.state.screen = 'study';
+    ctx.app.render();
+    const m = /stroke-dasharray="(\d+)/.exec(qs(ctx.appRoot, '.study-dial').innerHTML);
+    return Number(m[1]);
+  }
+  const first = arcAt(0);
+  const mid = arcAt(4);
+  const last = arcAt(9);
+  assert.ok(first < mid && mid < last, 'the arc must grow: ' + first + ' / ' + mid + ' / ' + last);
+  assert.ok(last > first * 5, 'the last card should be near a full circle');
+});
+
+test('dial: it is a fixed, thumb-reachable control, not part of the flow', () => {
+  const rule = /\.study-dial\{[\s\S]*?\n\}/.exec(CSS);
+  assert.ok(rule, 'the dial needs its own rule');
+  assert.ok(/position:fixed/.test(rule[0]), 'it must float above the content');
+  assert.ok(/bottom:calc/.test(rule[0]), 'anchored to the bottom edge, where a thumb is');
+  assert.ok(/safe-area-inset-bottom/.test(rule[0]), 'and must clear the gesture bar');
+  assert.ok(/z-index/.test(rule[0]), 'above the scroll content');
+});
+
+test('dial: the old linear bar is gone, not duplicated', () => {
+  const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(!/progressbar/.test(fn), 'the header bar was replaced by the dial');
+  assert.ok(/renderStudyDial/.test(fn), 'and the dial is what replaced it');
 });

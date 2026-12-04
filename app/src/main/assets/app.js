@@ -1723,6 +1723,9 @@
       var tag = String(n.tagName || '').toUpperCase();
       if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' ||
           tag === 'SELECT' || tag === 'A') return true;
+      // The floating dial is a div with role=button, not a <button>; tapping it
+      // must not also count as a card tap and flip the meaning over.
+      if (n.getAttribute && n.getAttribute('role') === 'button') return true;
       if (n.isContentEditable) return true;
       n = n.parentNode;
     }
@@ -1863,19 +1866,16 @@
       el('button', { class: 'btn ghost sm', text: '结束', onclick: abortSession }),
       el('div', { class: 'grow center small muted', text: (s.index + 1) + ' / ' + total })
     ]));
-    var bar = el('div', { class: 'progressbar' }, [el('i', { style: 'width:' + Math.round(((s.index + 1) / total) * 100) + '%' })]);
-    screen.appendChild(bar);
 
     var cardEl = el('div', { class: 'study-card' + (s.flipped ? ' flipped' : ''), style: 'margin-top:14px' }, [
       el('div', { class: 'chips', style: 'justify-content:center;margin:0' }, [
         el('span', { class: 'badge ' + (card.isNew ? 'new' : 'rev'), text: card.isNew ? '新' : '复' }),
         card.phonetic ? el('span', { class: 'phon', text: '/' + card.phonetic + '/' }) : null
       ]),
-      el('div', { class: 'word', text: card.en }),
-      el('button', { class: 'speak', style: 'margin:6px auto 0', onclick: function (e) {
-        if (e && e.stopPropagation) e.stopPropagation();
-        speak(card.en);
-      } }, [svgIcon('speak')])
+      el('div', { class: 'word', text: card.en })
+      // No speaker here any more: the floating dial carries it, in the corner a
+      // thumb already reaches. Keeping both meant two controls for one action,
+      // and the in-card one sat too high to press one-handed.
     ]);
 
     if (s.flipped) {
@@ -1907,10 +1907,11 @@
     // The report was precise: "the swipe is on the word card, which is too much
     // effort for a thumb" — the card sits in the upper half of the screen, and a
     // one-handed user reaches the bottom third. So the surface is everything from
-    // the progress bar down to the tab bar, which is where a thumb naturally
-    // rests. The card is inside it, so tapping the card still works; so does
-    // tapping the empty space below it, which is really what "点空白屏幕" meant.
-    var stage = el('div', { class: 'study-stage' + (s.flipped ? ' flipped' : '') }, [cardEl]);
+    // the header down to the action bar, which is where a thumb naturally rests.
+    // The card is inside it, so tapping the card still works; so does tapping the
+    // empty space below it, which is really what "点空白屏幕" meant.
+    var dial = renderStudyDial(s, card, total);
+    var stage = el('div', { class: 'study-stage' + (s.flipped ? ' flipped' : '') }, [cardEl, dial]);
 
     /* ---- the two actions, shared by gestures and the tab bar ---- */
 
@@ -1958,6 +1959,54 @@
       ]));
     }
     return screen;
+  }
+
+  /**
+   * The floating dial: a circular progress ring with the speaker in its centre.
+   *
+   * This replaces the linear progress bar that sat under the header. That bar
+   * carried one number and lived at the top of the screen, out of a thumb's
+   * reach; the dial does the same job in the corner where the thumb already is,
+   * and its centre is the one control you press far more often than any other
+   * during a round — play the word again.
+   *
+   * The ring is an SVG circle with stroke-dasharray rather than a canvas: it
+   * scales with the device pixel ratio for free, inherits the theme colour, and
+   * needs no repaint logic.
+   */
+  function renderStudyDial(s, card, total) {
+    var size = 64;
+    var stroke = 5;
+    var r = (size - stroke) / 2;
+    var c = 2 * Math.PI * r;
+    var done = total ? (s.index + 1) / total : 0;
+    var filled = Math.round(c * Math.min(1, Math.max(0, done)));
+
+    var wrap = el('div', { class: 'study-dial', role: 'button', 'aria-label': '重听发音' });
+    wrap.innerHTML =
+      '<svg viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true">' +
+        '<circle class="ring-bg" cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" ' +
+          'fill="none" stroke-width="' + stroke + '"/>' +
+        '<circle class="ring-fg" cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" ' +
+          'fill="none" stroke-width="' + stroke + '" stroke-linecap="round" ' +
+          'stroke-dasharray="' + filled + ' ' + c + '" ' +
+          // Start the arc at 12 o'clock and run clockwise, like a clock face.
+          'transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/>' +
+      '</svg>' +
+      // Both values are coerced: this string is assigned as innerHTML, and a
+      // resumed session can carry values that came off disk.
+      '<span class="dial-count">' + (Number(s.index) + 1) + '<i>/' + Number(total) + '</i></span>';
+
+    var speaker = svgIcon('speak');
+    speaker.className = 'ico dial-ico';
+    wrap.appendChild(speaker);
+
+    wrap.addEventListener('click', function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (e && e.preventDefault) e.preventDefault();
+      speak(card.en);
+    });
+    return wrap;
   }
 
   /**
