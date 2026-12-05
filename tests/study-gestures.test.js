@@ -235,14 +235,43 @@ test('gesture: swiping right goes back', () => {
   assert.equal(ctx.app.state.session.index, 0, 'right swipe must go back');
 });
 
-test('gesture: tapping the card flips it, and tapping again flips back', () => {
+test('gesture: front tap reveals the meaning, back tap plays the word', () => {
+  // The two things a tap is wanted for, one per side:
+  //   front → "what does this mean?"
+  //   back  → "say it again" (you have just read it)
+  //
+  // This replaced an earlier rule where a second tap hid the meaning again.
+  // Un-revealing wasted the tap: the meaning is never in the way, and collapsing
+  // is always available from the bar.
   const ctx = boot();
   const s = render(ctx.appRoot, ctx.app);
   assert.equal(s.flipped, false);
+
   tap(ctx.appRoot);
-  assert.equal(ctx.app.state.session.flipped, true, 'a tap reveals the meaning');
+  assert.equal(ctx.app.state.session.flipped, true, 'front tap reveals the meaning');
+
+  const ttsBefore = ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length;
   tap(ctx.appRoot);
-  assert.equal(ctx.app.state.session.flipped, false, 'and a second tap hides it again');
+  assert.equal(ctx.app.state.session.flipped, true, 'back tap keeps the meaning visible');
+  assert.ok(ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length > ttsBefore,
+    'back tap plays the word');
+});
+
+test('gesture: the hint describes what the tap does on this side', () => {
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const hintOf = () => {
+    const h = qs(ctx.appRoot, '.hint');
+    return h ? txt(h) : '';
+  };
+  assert.ok(/点任意处看释义/.test(hintOf()), 'front hint promises the meaning');
+
+  tap(ctx.appRoot);   // now on the back
+  const back = hintOf();
+  assert.ok(/点任意处再听一遍/.test(back), 'back hint promises playback');
+  assert.ok(!/点任意处看释义/.test(back), 'and must not still promise the meaning');
+  // The bar's collapse button still says 收起; the hint must not promise it.
+  assert.ok(!/收起/.test(back), 'the hint no longer collapses, so it must not say so');
 });
 
 test('gesture: tapping the collocation speaker does not flip the card', () => {

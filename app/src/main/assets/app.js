@@ -1973,7 +1973,19 @@
     }
 
     bindCardGestures(screen, {
-      onTap: function () { flipTo(!s.flipped); },
+      // Tapping does two different things depending on which side you are on,
+      // because those are the two things a learner wants from a tap:
+      //
+      //   front → reveal the meaning (the card is a "what does this mean" prompt)
+      //   back  → hear the word again   (you have just read it and want the sound)
+      //
+      // Tapping a revealed card used to hide it again, which wasted the tap: you
+      // rarely want to un-see a meaning, and collapsing is always available from
+      // the bar. This is the pattern the report asked for.
+      onTap: function () {
+        if (!s.flipped) { flipTo(true); return; }
+        speak(card.en);
+      },
       onNext: function () { goTo(s.index + 1); },
       onPrev: function () { goTo(s.index - 1); }
     }, state.studyGestures);
@@ -1984,8 +1996,10 @@
     // instead (see renderStudyBar), because a full-screen flow with its own bar
     // should not stack a second set of controls above the tab bar.
     if (state.studyGestures) {
+      // The hint must describe what a tap actually does on this side of the card,
+      // otherwise it is teaching the wrong gesture.
       screen.appendChild(el('div', { class: 'hint center', text: s.flipped
-        ? '左右滑动换词 · 点任意处收起'
+        ? '点任意处再听一遍 · 左右滑动换词'
         : '点任意处看释义 · 左右滑动换词' }));
     } else {
       // Gestures off: the old button row is the only way to flip, so it returns.
