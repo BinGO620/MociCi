@@ -111,19 +111,19 @@ test('app: next question is prefetched after advancing', () => {
   assert.ok(/retryQuestions/.test(fn), 'and must carry its own queue');
 });
 
-test('app: revealing the meaning fires audio before the re-render', () => {
-  // Tapping to reveal speaks the word and then flips (which re-renders). The
-  // audio should start while the meaning is still appearing, not after — that is
-  // what makes the flip feel instantaneous.
+test('app: revealing the meaning speaks the word, and only when revealing', () => {
+  // The reveal action lives on the study bar (the button row above the tabs was
+  // removed).
   //
-  // The reveal action lives on the study bar now (the button row above the tabs
-  // was removed), and the same ordering applies there.
-  const bar = /function renderStudyBar[\s\S]*?\n  }/.exec(APP);
-  assert.ok(bar, 'the study bar must exist');
-  const block = bar[0];
-  assert.ok(/speak\(card\.en\)/.test(block), 'revealing must speak the word');
-  const speakAt = block.indexOf('speak(card.en)');
-  const flipAt = block.indexOf('s.flipped = !s.flipped');
-  assert.ok(speakAt > 0 && flipAt > 0, 'both actions must be present');
-  assert.ok(speakAt < flipAt, 'speak must precede the flip that re-renders');
+  // Ordering note: it flips first and then speaks. The meaning should appear
+  // under the thumb without waiting on audio, and speak() is asynchronous
+  // anyway, so the two run in parallel either way. What matters is that a reveal
+  // speaks and a collapse does not — reading the word aloud on the way back to
+  // the front is noise.
+  const bar = /function renderStudyBar[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(/speak\(card\.en\)/.test(bar), 'revealing must speak the word');
+  assert.ok(/becomingFlipped/.test(bar), 'the handler must know which direction it is going');
+  assert.ok(/if \(becomingFlipped && state\.autoSpeak/.test(bar),
+    'audio must fire only when the meaning is being revealed');
+  assert.ok(/state\.autoSpeak/.test(bar), 'and must respect the auto-speak setting');
 });

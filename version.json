@@ -1,8 +1,8 @@
 {
-  "versionCode": 28,
-  "versionName": "0.9.27-pre",
+  "versionCode": 29,
+  "versionName": "0.9.28-pre",
   "stage": "pre-release",
-  "notes": "手势区改为整个学习页（含卡片下方空白），移除悬浮圆轮，发音键回到卡片内。已在安卓模拟器实测。",
+  "notes": "换词时卡片按方向滑入并给出震动反馈，切换更明显；发音按钮移到底栏，拇指可直接按到。",
   "deviceTested": {
     "date": "2026-12-04",
     "result": "模拟器实测：卡片下方空白区可滑动换词、点任意处翻面"

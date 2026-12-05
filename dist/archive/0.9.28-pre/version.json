@@ -1,0 +1,10 @@
+{
+  "versionCode": 29,
+  "versionName": "0.9.28-pre",
+  "stage": "pre-release",
+  "notes": "换词时卡片按方向滑入并给出震动反馈，切换更明显；发音按钮移到底栏，拇指可直接按到。",
+  "deviceTested": {
+    "date": "2026-12-04",
+    "result": "模拟器实测：卡片下方空白区可滑动换词、点任意处翻面"
+  }
+}

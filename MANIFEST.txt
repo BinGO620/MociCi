@@ -1,8 +1,8 @@
 MociCi build manifest
-built: 2026-12-05T22:46:43+08:00
-versionCode: 28
-versionName: 0.9.27-pre
+built: 2026-12-06T00:17:08+08:00
+versionCode: 29
+versionName: 0.9.28-pre
 stage: pre-release
-artifact: dist/MociCi-0.9.27-pre.apk
-sha256: 6140b4c184b469eb97f40aea64b40e524dcf255acabd03822db40a1977f42995
+artifact: dist/MociCi-0.9.28-pre.apk
+sha256: dd3446d0e1591862bf837cdce167a790163081c7479dec45180ba8d386b914be
 qaBuild: 0

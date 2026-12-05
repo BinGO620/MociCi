@@ -339,6 +339,17 @@ final class NativeBridge {
         }
     }
 
+    /** A light haptic tick confirming a card change; no-op on old devices. */
+    @JavascriptInterface
+    public String hapticTick() {
+        try {
+            activity.hapticTick();
+            return ok(new JSONObject());
+        } catch (Throwable t) {
+            return err(String.valueOf(t.getMessage()));
+        }
+    }
+
     @JavascriptInterface
     public String copyText(String text) {
         try {

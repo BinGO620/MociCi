@@ -22,7 +22,7 @@ const ARITY = {
   ttsSpeak: 2, ttsStop: 0, ttsIsReady: 0, ttsPrefetch: 1,
   ttsCachedPath: 1, ttsOpenSettings: 0, ttsSetRate: 1,
   pickFile: 1, pickImage: 1, camera: 1, saveFile: 4,
-  toast: 1, copyText: 1, applyTheme: 1, platform: 0,
+  toast: 1, copyText: 1, applyTheme: 1, platform: 0, hapticTick: 0,
   httpPost: 3, httpGetBase64: 2, audioFetch: 3, audioCachedPath: 1,
   audioStats: 0, audioClear: 0, httpGetJson: 2
 };
@@ -225,6 +225,7 @@ function createBridge(opts) {
     camera() { return okObj({}); },
     saveFile() { return okObj({}); },
     toast() { return okObj({}); },
+    hapticTick() { calls.push({ name: 'hapticTick', argc: 0 }); return okObj({}); },
     copyText() { return okObj({}); },
     applyTheme() { return okObj({}); },
     platform() { return okObj({ os: 'android', sdk: 34, device: 'harness', version: '1.0' }); }

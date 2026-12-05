@@ -82,6 +82,15 @@
     copyText: function (t) { return root.MociNative.copyText(t); },
     applyTheme: function (d) { return root.MociNative.applyTheme(!!d); },
     toast: function (m) { return root.MociNative.toast(m); },
+    // A light tick under the thumb when the card changes. Best-effort: a browser
+    // simply has no such native method, so both the existence check and the call
+    // are guarded rather than assumed.
+    hapticTick: function () {
+      try {
+        if (typeof root.MociNative.hapticTick !== 'function') return null;
+        return root.MociNative.hapticTick();
+      } catch (e) { return null; }
+    },
     storageInfo: function () { return root.MociNative.storageInfo(); },
     httpPost: function (url, body) {
       return wrap('post', function (id) { root.MociNative.httpPost(url, body, id); });

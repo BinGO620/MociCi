@@ -497,6 +497,31 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> Toast.makeText(this, msg == null ? "" : msg, Toast.LENGTH_SHORT).show());
     }
 
+    /**
+     * A short haptic tick, used when the study card changes.
+     *
+     * The report was "sometimes I swipe and the card did change, but I didn't
+     * notice and assumed it hadn't". A word swapping under the thumb is a subtle
+     * visual change; a tick in the hand confirms it without needing to look.
+     *
+     * EFFECT_TICK is a predefined effect, which does not require the VIBRATE
+     * permission. The permission is only needed for raw durations, so nothing is
+     * added to the manifest. Below API 26 the predefined API does not exist and
+     * any vibration would need the permission, so it is skipped: a nicety is not
+     * worth a SecurityException.
+     */
+    void hapticTick() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        try {
+            android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            v.vibrate(android.os.VibrationEffect.createPredefined(
+                    android.os.VibrationEffect.EFFECT_TICK));
+        } catch (Throwable ignored) {
+            // Haptics are a garnish; never let them break a card turn.
+        }
+    }
+
     void copyText(String text) {
         runOnUiThread(() -> {
             try {

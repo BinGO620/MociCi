@@ -98,6 +98,13 @@ function qsa(n, s) {
   descend(n, s, out);
   return out;
 }
+/** All text under a node, for asserting what a bar button says. */
+function txt(n) {
+  if (!n) return '';
+  let s = n.textContent || '';
+  (n.children || []).forEach(c => { s += txt(c); });
+  return s;
+}
 
 function boot() {
   const sim = H.createBridge();
@@ -238,17 +245,20 @@ test('gesture: tapping the card flips it, and tapping again flips back', () => {
   assert.equal(ctx.app.state.session.flipped, false, 'and a second tap hides it again');
 });
 
-test('gesture: tapping the speaker does not flip the card', () => {
+test('gesture: tapping the collocation speaker does not flip the card', () => {
   const ctx = boot();
-  render(ctx.appRoot, ctx.app);
-  // The speaker sits inside the card, which sits inside the gesture surface.
-  // Without the interactive-target check, reaching for the pronunciation would
-  // flip the meaning over — and the flip would fire audio again.
+  const s = render(ctx.appRoot, ctx.app);
+  s.flipped = true;             // collocations only exist on the back
+  s.cards[0].collo = ['mitigate the risk 降低风险'];
+  ctx.app.render();
+
+  // Collocation speakers stay next to their lines, inside the card; without the
+  // interactive-target check a tap on one would flip the meaning away.
   const speaker = qsa(wordCard(ctx.appRoot), 'button')[0];
-  assert.ok(speaker, 'the speaker button must exist inside the card');
+  assert.ok(speaker, 'a collocation speaker must exist on the back');
   tap(ctx.appRoot, { target: speaker });
-  assert.equal(ctx.app.state.session.flipped, false,
-    'reaching for the pronunciation must not turn the card over');
+  assert.equal(ctx.app.state.session.flipped, true,
+    'reaching for a collocation pronunciation must not turn the card over');
 });
 
 test('gesture: a short drag is a tap, not a page turn', () => {
@@ -316,8 +326,8 @@ test('ui: the gestures are stated on screen, not left to be guessed', () => {
 
 test('ui: one control bar, not a button row stacked on top of the tabs', () => {
   // The report: "this is a bezel-less phone, there shouldn't be buttons — you
-  // already have two sets of switches". A full-screen round now replaces the tab
-  // bar with a three-action bar instead of adding a row above it.
+  // already have two sets of switches". A full-screen round replaces the tab bar
+  // with a single action bar instead of adding a row above it.
   const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
   assert.ok(!/btn-row/.test(fn) || /state\.studyGestures/.test(fn),
     'no permanent button row when gestures are on');
@@ -328,6 +338,11 @@ test('ui: one control bar, not a button row stacked on top of the tabs', () => {
   assert.ok(/下一词/.test(bar), 'and the next action');
   assert.ok(/进入听写/.test(bar), 'the end of a round must not be gesture-only');
   assert.ok(/renderStudyBar\(\)/.test(APP), 'and it must be mounted');
+  // Pronunciation is on the bar because the card is out of thumb reach.
+  assert.ok(/发音/.test(bar), 'the bar carries the pronunciation control');
+  const css = /\.study-bar\{[^}]*grid-template-columns:repeat\((\d+)/.exec(CSS);
+  assert.ok(css, 'the bar needs an explicit column count');
+  assert.equal(css[1], '4', 'four actions, four columns');
 });
 
 test('ui: with gestures off, the flip button comes back', () => {
@@ -449,10 +464,129 @@ test('ui: the study stage fills the space instead of hugging the card', () => {
   assert.ok(!/padding-bottom:78px/.test(rule), 'the space reserved for the dial must be gone');
 });
 
-test('ui: the floating dial is gone, the in-card speaker is back', () => {
+test('ui: the floating dial stays gone; pronunciation lives on the bar', () => {
   assert.ok(!/study-dial/.test(APP), 'the dial was rejected and must not be rendered');
   assert.ok(!/study-dial/.test(CSS), 'nor styled');
   assert.ok(!/renderStudyDial/.test(APP), 'nor exist as a function');
+  // The card itself carries no speaker: it is in the upper half of the screen,
+  // out of a thumb's reach. Collocation speakers stay next to their lines.
   const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
-  assert.ok(/class: 'speak'/.test(fn), 'the speaker belongs on the card again');
+  const front = fn.slice(0, fn.indexOf('if (s.flipped)'));
+  assert.ok(!/class: 'speak'/.test(front), 'no speaker on the front of the card');
+  assert.ok(/class: 'speak sm'/.test(fn), 'collocations keep their own speakers');
+  const bar = /function renderStudyBar[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(/svgIcon\('speak'\)/.test(bar), 'the bar is where the word is pronounced');
+});
+
+/* ------------------------------------------------ noticing the card changed */
+
+test('feedback: changing the card fires a haptic tick', () => {
+  // "Sometimes it did change but I didn't notice and thought it hadn't." The
+  // visual delta between two words is small; the tick makes it explicit.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const before = ctx.sim.calls.filter(c => c.name === 'hapticTick').length;
+  swipe(ctx.appRoot, -120, 0);
+  const after = ctx.sim.calls.filter(c => c.name === 'hapticTick').length;
+  assert.ok(after > before, 'a successful card change must tick');
+});
+
+test('feedback: a swipe that cannot move must not tick', () => {
+  // Otherwise every failed edge-swipe feels like a successful one.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const before = ctx.sim.calls.filter(c => c.name === 'hapticTick').length;
+  swipe(ctx.appRoot, 120, 0);   // already on the first card
+  const after = ctx.sim.calls.filter(c => c.name === 'hapticTick').length;
+  assert.equal(after, before, 'a refused swipe must stay silent');
+});
+
+test('feedback: the bar buttons tick too, not just swipes', () => {
+  // A button press is a card change as well; it must feel the same.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const bar = qs(ctx.appRoot, '.study-bar');
+  const next = qsa(bar, 'button').filter(b => /下一词/.test(txt(b)))[0];
+  assert.ok(next, 'the next button must exist');
+  const before = ctx.sim.calls.filter(c => c.name === 'hapticTick').length;
+  next.fire('click', { target: next });
+  assert.ok(ctx.sim.calls.filter(c => c.name === 'hapticTick').length > before,
+    'the bar must tick as well');
+});
+
+test('feedback: the new card slides in from the side it came from', () => {
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  swipe(ctx.appRoot, -120, 0);   // forward
+  assert.ok(/enter-next/.test(wordCard(ctx.appRoot).className),
+    'a forward change must slide in from the right');
+
+  swipe(ctx.appRoot, 120, 0);    // backward
+  assert.ok(/enter-prev/.test(wordCard(ctx.appRoot).className),
+    'a backward change must slide in from the left');
+});
+
+test('feedback: the motion class is consumed, not replayed', () => {
+  // A later re-render (a tap, a navigation) must not animate again — that would
+  // make the card twitch every time anything repaints.
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  swipe(ctx.appRoot, -120, 0);
+  assert.ok(/enter-/.test(wordCard(ctx.appRoot).className), 'first render animates');
+  ctx.app.render();   // a plain re-render, no position change
+  assert.ok(!/enter-/.test(wordCard(ctx.appRoot).className),
+    'the next render must be still');
+});
+
+test('feedback: flipping the meaning also gets a small motion', () => {
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  tap(ctx.appRoot);
+  assert.ok(/enter-flip/.test(wordCard(ctx.appRoot).className),
+    'revealing the meaning should rise into place');
+});
+
+test('css: the slide animations exist and respect reduced motion', () => {
+  assert.ok(/@keyframes card-in-next/.test(CSS), 'forward slide');
+  assert.ok(/@keyframes card-in-prev/.test(CSS), 'backward slide');
+  assert.ok(/@keyframes card-in-flip/.test(CSS), 'flip motion');
+  // There is more than one reduced-motion block in the file, so look for the one
+  // that actually names these animations rather than the first block found.
+  // The media query refers to the element classes, not the keyframe names.
+  const blocks = CSS.match(/@media \(prefers-reduced-motion: reduce\)\{[\s\S]*?\n\}/g) || [];
+  const coversCards = blocks.some(b => /enter-next/.test(b) && /enter-prev/.test(b));
+  assert.ok(coversCards, 'some reduced-motion block must disable these animations');
+});
+
+/* ------------------------------------------------ pronunciation on the bar */
+
+test('bar: pronunciation is reachable without touching the card', () => {
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const bar = qs(ctx.appRoot, '.study-bar');
+  const speakBtn = qsa(bar, 'button').filter(b => /发音/.test(txt(b)))[0];
+  assert.ok(speakBtn, 'the bar must carry a pronunciation control');
+  const before = ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length;
+  speakBtn.fire('click', { target: speakBtn });
+  assert.ok(ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length > before,
+    'pressing it must play the word');
+});
+
+test('bar: the pronunciation control does not change the card', () => {
+  const ctx = boot();
+  const s = render(ctx.appRoot, ctx.app);
+  const bar = qs(ctx.appRoot, '.study-bar');
+  const speakBtn = qsa(bar, 'button').filter(b => /发音/.test(txt(b)))[0];
+  speakBtn.fire('click', { target: speakBtn });
+  assert.equal(ctx.app.state.session.index, s.index, 'no card change');
+  assert.equal(ctx.app.state.session.flipped, false, 'no flip');
+});
+
+test('bridge: hapticTick has the documented arity and is guarded', () => {
+  const BRIDGE = R('app/src/main/assets/android-bridge.js');
+  const NB = R('app/src/main/java/com/moci/cet6/NativeBridge.java');
+  assert.ok(/hapticTick\(\)/.test(NB), 'the native method takes no arguments');
+  assert.ok(/public String hapticTick\(\)/.test(NB), 'and returns the usual envelope');
+  assert.ok(/typeof root\.MociNative\.hapticTick !== 'function'/.test(BRIDGE),
+    'a browser without the method must not throw');
 });

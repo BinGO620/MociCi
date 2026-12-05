@@ -345,11 +345,12 @@ details.fold[open] > summary::before{transform:rotate(90deg)}
 .screen:not(.gesture-on){touch-action:auto}
 
 /* Study action bar, in the slot the tab bar normally occupies.
-   Full-screen flow, so one bar with the three actions a round actually needs —
-   not a second button row stacked above the tabs. Three columns, because that is
-   how many controls it has. */
-.study-bar{grid-template-columns:repeat(3,1fr)}
-.study-bar button{color:var(--muted)}
+   Full-screen flow, so one bar with the four actions a round actually needs —
+   上一词 / 看释义 / 发音 / 下一词 — not a second button row above the tabs.
+   Pronunciation lives here because the card sits in the upper half of the
+   screen, out of a thumb's reach. */
+.study-bar{grid-template-columns:repeat(4,1fr)}
+.study-bar button{color:var(--muted);font-size:10.5px}
 .study-bar button.on{color:var(--brand)}
 .study-bar button[disabled]{opacity:.35}
 .study-bar button[disabled]:active{transform:none;filter:none}
@@ -372,6 +373,23 @@ details.fold[open] > summary::before{transform:rotate(90deg)}
 /* Give the card an affordance: it is a control now, not a static panel. */
 .study-card.flipped{box-shadow:0 1px 2px rgba(16,24,40,.04),inset 0 0 0 1px var(--line)}
 .study-card:active{box-shadow:0 2px 6px rgba(16,24,40,.07)}
+
+/* A card that has just changed slides in.
+   The report: "sometimes it did change but I didn't notice and thought it
+   hadn't". One word replacing another is a small visual delta, especially when
+   the thumb covers the lower half of the screen — the movement is what makes the
+   change legible. The direction encodes the gesture: forward slides in from the
+   right, backward from the left. */
+@keyframes card-in-next{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes card-in-prev{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+@keyframes card-in-flip{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.study-card.enter-next{animation:card-in-next .2s ease-out}
+.study-card.enter-prev{animation:card-in-prev .2s ease-out}
+.study-card.enter-flip{animation:card-in-flip .16s ease-out}
+/* Respect "reduce motion": keep the change, drop the travel. */
+@media (prefers-reduced-motion: reduce){
+  .study-card.enter-next,.study-card.enter-prev,.study-card.enter-flip{animation:none}
+}
 /* The word is the whole point of the card: make it dominant and let long
    entries wrap instead of shrinking. */
 .study-card .word{

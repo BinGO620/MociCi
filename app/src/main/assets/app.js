@@ -54,6 +54,10 @@
     // Which dictation question was auto-spoken last, so a re-render of the same
     // question does not repeat the audio.
     dictationSpoken: null,
+    // Direction of the most recent card change: 'next' | 'prev' | 'flip' | null.
+    // Drives a short slide-in so a word swap is noticeable rather than silent.
+    // Cleared as soon as the screen renders, so a later re-render stays still.
+    cardMotion: null,
     lastError: null,
     errorLog: []
   };
@@ -99,6 +103,19 @@
     t.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1900);
+  }
+
+  /**
+   * Confirms a card change in the hand.
+   *
+   * The report: "sometimes the card did change, but I didn't notice and thought
+   * it hadn't". Swapping one word for another is a small visual difference when
+   * your eyes are on your thumb, so the device gives a short tick as well.
+   * Silently does nothing where there is no vibrator (browser, some devices).
+   */
+  function hapticTick() {
+    if (!native || !bridge) return;
+    try { bridge.hapticTick(); } catch (e) { /* never break a card turn */ }
   }
 
   var errorTimer = null;
@@ -1867,20 +1884,23 @@
       el('div', { class: 'grow center small muted', text: (s.index + 1) + ' / ' + total })
     ]));
 
-    var cardEl = el('div', { class: 'study-card' + (s.flipped ? ' flipped' : ''), style: 'margin-top:14px' }, [
+    var motion = state.cardMotion;
+    // Consume it immediately: this class must apply to the card that was just
+    // switched to, and to nothing that renders afterwards (a later keystroke or
+    // a back-navigation must not replay the slide).
+    state.cardMotion = null;
+    var cardEl = el('div', {
+      class: 'study-card' + (s.flipped ? ' flipped' : '') +
+        (motion ? ' enter-' + motion : ''),
+      style: 'margin-top:14px'
+    }, [
       el('div', { class: 'chips', style: 'justify-content:center;margin:0' }, [
         el('span', { class: 'badge ' + (card.isNew ? 'new' : 'rev'), text: card.isNew ? '新' : '复' }),
         card.phonetic ? el('span', { class: 'phon', text: '/' + card.phonetic + '/' }) : null
       ]),
-      el('div', { class: 'word', text: card.en }),
-      // The speaker lives on the card again. The floating dial that briefly
-      // replaced it was rejected: a persistent circle over the study area felt
-      // like clutter, and it covered the tail of long meanings. This sits with
-      // the word it pronounces, and is excluded from the card's tap-to-flip.
-      el('button', { class: 'speak', style: 'margin:8px auto 0', onclick: function (e) {
-        if (e && e.stopPropagation) e.stopPropagation();
-        speak(card.en);
-      } }, [svgIcon('speak')])
+      el('div', { class: 'word', text: card.en })
+      // No speaker on the card: pronunciation moved to the action bar, where a
+      // thumb can reach it without stretching to the top of the screen.
     ]);
 
     if (s.flipped) {
@@ -1926,17 +1946,27 @@
     function flipTo(next) {
       s.flipped = !!next;
       persistSession();
+      // A meaning appearing under the thumb is its own change, but a small one;
+      // a slight rise makes it register without implying a card change.
+      state.cardMotion = 'flip';
       render();
     }
 
     function goTo(nextIndex) {
       if (nextIndex < 0 || nextIndex >= total) {
+        // A swipe that cannot go anywhere must say so, and must stay visually
+        // still — otherwise it looks like a card change that did nothing.
         toast(nextIndex < 0 ? '已经是第一个' : '已经是最后一个');
         return;
       }
+      var direction = nextIndex > s.index ? 'next' : 'prev';
       s.index = nextIndex;
       s.flipped = false;     // a new word always starts on its front
       persistSession();
+      // Confirm the change in the hand before the re-render: the tick lands at
+      // the moment of the swipe, not after the new card has finished painting.
+      hapticTick();
+      state.cardMotion = direction;
       render();
       prefetchStudyCards(s.cards, s.index);
       if (state.autoSpeak) speak(s.cards[s.index].en);
@@ -1972,14 +2002,17 @@
   /**
    * Bottom action bar for the study screen.
    *
-   * This replaces the tab bar while a round is open, which is the pattern the
-   * report asked for: "don't keep buttons, you already have two sets of switches".
-   * One bar, three actions, always in thumb reach:
+   * Replaces the tab bar while a round is open. Four actions, all reachable by a
+   * thumb:
    *
-   *   上一词 · 看释义/收起 · 下一词
+   *   上一词 · 看释义/收起 · 发音 · 下一词
    *
-   * The last card's "next" becomes 进入听写, which is the only way forward from
-   * the end of a round — that action must never be only a gesture.
+   * The speaker used to live on the card, next to the word. That is where it
+   * belongs conceptually, but not ergonomically: the card sits in the upper half
+   * of the screen and the report was "I like hearing the word, but it's up there
+   * and my thumb is down here". Both the word's audio and each collocation's
+   * audio are triggered from here; on the back of the card that means the meaning
+   * you are looking at.
    */
   function renderStudyBar() {
     var s = state.session;
@@ -1993,41 +2026,48 @@
     var card = s.cards[s.index];
     var isLast = s.index >= total - 1;
 
+    function moveTo(next) {
+      if (next < 0) { toast('已经是第一个'); return; }
+      if (next >= total) { toast('已经是最后一个'); return; }
+      s.index = next;
+      s.flipped = false;
+      persistSession();
+      hapticTick();
+      render();
+      prefetchStudyCards(s.cards, s.index);
+      if (state.autoSpeak) speak(s.cards[s.index].en);
+    }
+
     bar.appendChild(el('button', {
       disabled: s.index === 0 ? '' : null,
-      onclick: function () {
-        if (s.index <= 0) { toast('已经是第一个'); return; }
-        s.index--; s.flipped = false;
-        persistSession(); render();
-        prefetchStudyCards(s.cards, s.index);
-        if (state.autoSpeak) speak(s.cards[s.index].en);
-      }
+      onclick: function () { moveTo(s.index - 1); }
     }, [svgIcon('back'), el('span', { text: '上一词' })]));
 
     bar.appendChild(el('button', {
       class: 'on',
       onclick: function () {
-        if (state.studyGestures) {
-          // With gestures on this is the visible affordance for "tap to reveal";
-          // it still flips directly, which is what a button is for.
-          if (!s.flipped && state.autoSpeak && card) speak(card.en);
-          s.flipped = !s.flipped;
-          persistSession(); render();
-          return;
-        }
-        if (!s.flipped && state.autoSpeak && card) speak(card.en);
-        s.flipped = !s.flipped;
-        persistSession(); render();
+        var becomingFlipped = !s.flipped;
+        s.flipped = becomingFlipped;
+        persistSession();
+        hapticTick();
+        render();
+        if (becomingFlipped && state.autoSpeak && card) speak(card.en);
       }
     }, [svgIcon('eye'), el('span', { text: s.flipped ? '收起' : '看释义' })]));
+
+    // Pronunciation, in the bar so the thumb can reach it. Front: the word.
+    // Back: the word still, so the control keeps one meaning; collocations have
+    // their own speakers next to each line.
+    bar.appendChild(el('button', {
+      onclick: function () {
+        if (card) speak(card.en);
+      }
+    }, [svgIcon('speak'), el('span', { text: '发音' })]));
 
     bar.appendChild(el('button', {
       onclick: function () {
         if (isLast) { startDictation(); return; }
-        s.index++; s.flipped = false;
-        persistSession(); render();
-        prefetchStudyCards(s.cards, s.index);
-        if (state.autoSpeak) speak(s.cards[s.index].en);
+        moveTo(s.index + 1);
       }
     }, isLast
       ? [svgIcon('keyboard'), el('span', { text: '进入听写' })]
