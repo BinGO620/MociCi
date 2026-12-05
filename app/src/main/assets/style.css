@@ -328,58 +328,21 @@ details.fold[open] > summary::before{transform:rotate(90deg)}
    the bottom. This element fills the space between the progress bar and the
    action bar, so a swipe or tap anywhere in reach does the job. `min-height`
    guarantees a target even for a one-word front on a tall screen. */
+/* The gesture stage: everything between the header and the action bar.
+   It must FILL that space, not just wrap the card. A thumb rests on the empty
+   area below the card, and an element that stops at its content leaves exactly
+   that area unresponsive — which is what two rounds of feedback were about. */
 .study-stage{
   flex:1 1 auto;
   display:flex;flex-direction:column;
   padding-top:14px;
-  min-height:42vh;
-  /* The dial floats over this area, so leave room for it at the bottom-right and
-     keep the meaning text from running underneath. */
-  padding-bottom:78px;
+  min-height:52vh;
   touch-action:pan-y manipulation;
   -webkit-user-select:none;user-select:none;
 }
-/* Inert when the gesture switch is off: no swipe affordance, no text selection. */
+/* When the gesture switch is off the screen behaves like an ordinary page. */
 .study-stage:not(.gesture-on){touch-action:auto}
-
-/* Floating dial: progress ring + speaker, parked where the thumb already is.
-   Sits above the action bar, right-aligned, and follows the scroll rather than
-   riding inside the content — so it is reachable no matter how long the meaning
-   or the collocation list grows. */
-.study-dial{
-  position:fixed;
-  right:calc(18px + env(safe-area-inset-right));
-  bottom:calc(74px + env(safe-area-inset-bottom));
-  width:64px;height:64px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;
-  background:var(--card);
-  box-shadow:0 4px 14px rgba(16,24,40,.16);
-  z-index:25;
-  cursor:pointer;
-  transition:transform .08s ease,filter .08s ease;
-  -webkit-user-select:none;user-select:none;
-  -webkit-tap-highlight-color:transparent;
-}
-.study-dial:active{transform:scale(.93);filter:brightness(.9)}
-.study-dial svg{position:absolute;inset:0;width:100%;height:100%}
-.study-dial .ring-bg{stroke:var(--line)}
-.study-dial .ring-fg{stroke:var(--brand);transition:stroke-dasharray .25s ease}
-/* The count sits under the speaker glyph; both share the dial's centre. */
-.study-dial .dial-count{
-  position:relative;margin-top:20px;
-  font-size:10px;font-weight:700;color:var(--muted);
-  font-variant-numeric:tabular-nums;line-height:1;
-}
-.study-dial .dial-count i{font-style:normal;opacity:.6}
-.study-dial .dial-ico{
-  position:absolute;top:11px;left:50%;transform:translateX(-50%);
-  color:var(--brand);display:flex;
-}
-.study-dial .dial-ico svg{width:22px;height:22px}
-@media (prefers-reduced-motion: reduce){
-  .study-dial .ring-fg{transition:none}
-  .study-dial:active{transform:none}
-}
+.screen:not(.gesture-on){touch-action:auto}
 
 /* Study action bar, in the slot the tab bar normally occupies.
    Full-screen flow, so one bar with the three actions a round actually needs —

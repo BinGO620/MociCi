@@ -162,12 +162,16 @@ function studySession() {
 }
 
 /**
- * The gesture surface. It is the whole study stage, not only the card — that is
- * the point of the last round of feedback ("the swipe is on the card, too much
- * effort for a thumb").
+ * The gesture surface. It is the whole study SCREEN — header excluded but every
+ * pixel between it and the action bar included, empty space and all.
+ *
+ * Two rounds of feedback were about the same mistake: first the swipe only
+ * worked on the card (too high for a thumb), then it worked on a stage that
+ * ended at the card's own height — leaving the long empty area below, exactly
+ * where the thumb rests, dead. The listener is on the screen now.
  */
 function cardEl(appRoot) {
-  return qs(appRoot, '.study-stage');
+  return qs(appRoot, '.screen');
 }
 
 /** The rendered word card, inside the stage. */
@@ -237,11 +241,12 @@ test('gesture: tapping the card flips it, and tapping again flips back', () => {
 test('gesture: tapping the speaker does not flip the card', () => {
   const ctx = boot();
   render(ctx.appRoot, ctx.app);
-  // The pronunciation control is the floating dial now (role=button, not a
-  // <button>), and it sits inside the gesture stage.
-  const dial = qs(ctx.appRoot, '.study-dial');
-  assert.ok(dial, 'the dial must exist inside the stage');
-  tap(ctx.appRoot, { target: dial });
+  // The speaker sits inside the card, which sits inside the gesture surface.
+  // Without the interactive-target check, reaching for the pronunciation would
+  // flip the meaning over — and the flip would fire audio again.
+  const speaker = qsa(wordCard(ctx.appRoot), 'button')[0];
+  assert.ok(speaker, 'the speaker button must exist inside the card');
+  tap(ctx.appRoot, { target: speaker });
   assert.equal(ctx.app.state.session.flipped, false,
     'reaching for the pronunciation must not turn the card over');
 });
@@ -409,66 +414,45 @@ test('gesture: the whole stage is the surface, not just the card', () => {
   assert.equal(ctx.app.state.session.flipped, true, 'tapping the empty area must work');
 });
 
-/* ------------------------------------------------------------ the dial */
+/* --------------------------------------- the empty area below the card */
 
-test('dial: it shows progress as a ring and speaks when tapped', () => {
-  const ctx = boot();
-  const s = render(ctx.appRoot, ctx.app);
-  s.index = 4;            // card 5 of 3 is out of range; rebuild with 15
-  ctx.app.state.session.cards = ctx.app.state.session.cards.concat(
-    Array.from({ length: 12 }, (_, i) => ({
-      key: 'x' + i, en: 'extra' + i, phonetic: '', pos: 'v.', zh: '释义', collo: [], isNew: false, isReview: true
-    }))
-  );
-  ctx.app.state.session.index = 4;
-  ctx.app.render();
-
-  const dial = qs(ctx.appRoot, '.study-dial');
-  assert.ok(dial, 'the dial must be rendered');
-  assert.ok(/ring-fg/.test(dial.innerHTML), 'progress must be drawn as a ring');
-  assert.ok(/stroke-dasharray/.test(dial.innerHTML), 'with an arc length, not a fixed width');
-  assert.ok(/5<i>\/15/.test(dial.innerHTML), 'and the position is printed inside it');
-
-  ctx.spoken.length = 0;
-  const ttsBefore = ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length;
-  dial.fire('click', { target: dial });
-  // With no cached clip, speak() falls through to the native engine, so the proof
-  // of playback is a ttsSpeak call rather than an <audio> element.
-  const ttsAfter = ctx.sim.calls.filter(c => c.name === 'ttsSpeak').length;
-  assert.ok(ttsAfter > ttsBefore || ctx.spoken.length > 0,
-    'tapping the dial must play the word');
-});
-
-test('dial: the arc grows with the position in the round', () => {
-  const ctx = boot();
-  const cards = Array.from({ length: 10 }, (_, i) => ({
-    key: 'w' + i, en: 'word' + i, phonetic: '', pos: 'v.', zh: '释义', collo: [], isNew: false, isReview: true
-  }));
-  function arcAt(index) {
-    ctx.app.state.session = { cards, index, flipped: false, mode: null, questions: null, qIndex: 0, answers: [] };
-    ctx.app.state.screen = 'study';
-    ctx.app.render();
-    const m = /stroke-dasharray="(\d+)/.exec(qs(ctx.appRoot, '.study-dial').innerHTML);
-    return Number(m[1]);
-  }
-  const first = arcAt(0);
-  const mid = arcAt(4);
-  const last = arcAt(9);
-  assert.ok(first < mid && mid < last, 'the arc must grow: ' + first + ' / ' + mid + ' / ' + last);
-  assert.ok(last > first * 5, 'the last card should be near a full circle');
-});
-
-test('dial: it is a fixed, thumb-reachable control, not part of the flow', () => {
-  const rule = /\.study-dial\{[\s\S]*?\n\}/.exec(CSS);
-  assert.ok(rule, 'the dial needs its own rule');
-  assert.ok(/position:fixed/.test(rule[0]), 'it must float above the content');
-  assert.ok(/bottom:calc/.test(rule[0]), 'anchored to the bottom edge, where a thumb is');
-  assert.ok(/safe-area-inset-bottom/.test(rule[0]), 'and must clear the gesture bar');
-  assert.ok(/z-index/.test(rule[0]), 'above the scroll content');
-});
-
-test('dial: the old linear bar is gone, not duplicated', () => {
+test('gesture: the listener is on the screen, so empty space is reachable', () => {
+  // This is the exact complaint, twice: "I still have to swipe on the word card,
+  // but my thumb is down in the empty area below it."
+  //
+  // The listener must be bound to the screen element, not to a wrapper whose
+  // height ends where the card's content ends.
   const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
-  assert.ok(!/progressbar/.test(fn), 'the header bar was replaced by the dial');
-  assert.ok(/renderStudyDial/.test(fn), 'and the dial is what replaced it');
+  assert.ok(/bindCardGestures\(screen,/.test(fn),
+    'gestures must be bound to the screen, not to the card or an inner box');
+  assert.ok(!/bindCardGestures\(stage,/.test(fn), 'a stage-only binding misses the empty area');
+  assert.ok(!/bindCardGestures\(cardEl,/.test(fn), 'a card-only binding is the original bug');
+});
+
+test('gesture: a swipe far below the card still changes the word', () => {
+  const ctx = boot();
+  render(ctx.appRoot, ctx.app);
+  const before = ctx.app.state.session.index;   // captured, not a live reference
+  const stage = cardEl(ctx.appRoot);
+
+  // y = 1400 is well past the card, in the blank area a thumb sits on.
+  stage.fire('touchstart', { touches: [{ clientX: 200, clientY: 1400 }], target: stage });
+  stage.fire('touchend', { changedTouches: [{ clientX: 80, clientY: 1402 }], target: stage });
+  assert.equal(ctx.app.state.session.index, before + 1,
+    'a swipe in the empty area must advance, not be ignored');
+});
+
+test('ui: the study stage fills the space instead of hugging the card', () => {
+  const rule = /\.study-stage\{[\s\S]*?\n\}/.exec(CSS)[0];
+  assert.ok(/flex:1/.test(rule), 'it must grow to fill the screen');
+  assert.ok(/min-height/.test(rule), 'and keep a floor even when the card is short');
+  assert.ok(!/padding-bottom:78px/.test(rule), 'the space reserved for the dial must be gone');
+});
+
+test('ui: the floating dial is gone, the in-card speaker is back', () => {
+  assert.ok(!/study-dial/.test(APP), 'the dial was rejected and must not be rendered');
+  assert.ok(!/study-dial/.test(CSS), 'nor styled');
+  assert.ok(!/renderStudyDial/.test(APP), 'nor exist as a function');
+  const fn = /function screenStudy[\s\S]*?\n  }/.exec(APP)[0];
+  assert.ok(/class: 'speak'/.test(fn), 'the speaker belongs on the card again');
 });
